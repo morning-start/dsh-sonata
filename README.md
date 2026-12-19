@@ -519,7 +519,7 @@ plugin_manager { action: "install_bundle", target: "<本目录绝对路径>" }
 
 `engines.dsh` 是 `>=0.2.2-rc.1 <0.4.0-0`：0.2.2-rc.1 起的 0.2 线与 0.3 线都能装。DSH 会按这条范围决定加载还是跳过整个 bundle（跳过时只有启动输出里一行 `skipping profile bundle …`），所以升级宿主后先看那一行，比在会话里试命令快。
 
-0.3 线上已验过的：bundle 正常组合、13 条命令出现在会话命令面、`/sonata-caption` 在同一会话连按两次都返回正常回执。证据与做法在 [docs/caption/verified-caption-session.md](docs/caption/verified-caption-session.md)。
+0.3 线上已验过的（0.3.0-rc.3 与 rc.4 都验过）：bundle 正常组合、13 条命令出现在会话命令面、`/sonata-caption` 在同一会话连按两次都返回正常回执。证据与做法在 [docs/caption/verified-caption-session.md](docs/caption/verified-caption-session.md)。
 
 ## 限制
 
