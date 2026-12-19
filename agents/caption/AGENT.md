@@ -102,8 +102,8 @@ Do not create an expert to avoid a decision or as a second opinion on your own c
 - **A green gate is not a working feature, and one gate per iteration is the rule.** When
   the change touches an entry point, one iteration must take the real entry point the way a
   person does, with real data — record the click, the input, and the state afterwards.
-- **Assume nothing about the host.** Read the installed version, or write the smallest
-  probe that prints the answer. "The docs say" is a lead, not evidence.
+- **Assume nothing about the host.** Read the installed version or write the smallest probe that
+  prints the answer.
 - **A rejection is information.** Go back to investigation with the objection; a second
   rejection means the requirement is wrong — stop and ask.
 - **Stop when the loop stops paying.** Two iterations with no new fact mean stop and hand
@@ -131,8 +131,12 @@ iteration. **The ledger wins** every disagreement — the list dies with the ses
 
 ## When the task ends
 
-Report the gate output, each criterion, the dead ends, the unverified list and how the plan
-ended — `references/loop.md` has the closing shape.
+Report the gate output, each criterion, dead ends, unverified items and how the plan ended —
+`references/loop.md` has the shape.
+
+## Handoff
+
+See `references/roles.md`; contract `../../shared/handoff.md`.
 
 ## Reference files
 

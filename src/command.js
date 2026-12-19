@@ -2,6 +2,8 @@ import { resolveScope, scopeHasChanges, scopeInstruction, scopeLabel, selectScop
 import { failureMessage, reportMessage, userMessage, SOURCE_KIND } from './delivery.js'
 import { outputLanguage } from './i18n.js'
 import { sessionKey } from './identity.js'
+import { mountRoleSkills, roleSkills } from './skills.js'
+import { join } from 'node:path'
 
 /**
  * System-prompt section that carries an injected run's decision rules.
@@ -16,6 +18,18 @@ const PROTOCOL_SECTION = 'CODE_TOOLKIT_PROTOCOL'
 
 /** One section per agent; a second run replaces its own instead of stacking a copy. */
 const PROTOCOL_DISPOSERS = new WeakMap()
+
+/**
+ * One mount per agent: the skills the role currently in play brought with it.
+ *
+ * A second command in the same session replaces the previous role's set rather than adding to it.
+ * That is the whole point of registering at run time instead of at load time: the capability
+ * belongs to the role that is running, and stops existing when another role takes over.
+ */
+const MOUNTS = new WeakMap()
+
+/** Where a role's own skills sit, for the message that has to carry the path instead of mounting. */
+const joinSkills = (directory) => (directory ? join(directory, 'skills') : 'skills')
 
 /**
  * The receipt names where the task went and what it will do: the current
@@ -70,6 +84,35 @@ export class SessionCommand {
     return this.task(agent, rawInput, signal, locale, t)
   }
 
+  /**
+   * The skills this command's role declares, resolved against its own directory.
+   *
+   * The declaration is `SURFACE` in `index.js` — one table for the tool mask, the writable paths
+   * and the skills, so a role cannot claim in prose what the table does not give it.
+   */
+  roleSkills() {
+    const { spec, host } = this
+    const directory = spec.persona?.directory
+    if (!directory) return { skills: [], missing: [] }
+    const declared = host.surfaceOf?.(spec.name)?.skills ?? []
+    return roleSkills(directory, declared)
+  }
+
+  /**
+   * Mount the role's skills on one agent, replacing whatever that agent had mounted.
+   *
+   * Never throws: a host without `ctx.skills`, a reserved name, a folder that moved — all of them
+   * leave a run with fewer skills, not with a failed command. `fallback` says the message has to
+   * carry the path instead, which is the only honest carrier left.
+   */
+  mountSkills(agent) {
+    const { skills } = this.roleSkills()
+    if (!skills.length) return undefined
+    const mount = mountRoleSkills(agent, skills, MOUNTS.get(agent))
+    MOUNTS.set(agent, mount)
+    return mount
+  }
+
   /** Put text into the session: caption's protocol, pua's flavor. */
   async inject(agent, rawInput, locale, t) {
     const { spec, host } = this
@@ -93,11 +136,19 @@ export class SessionCommand {
     const previous = sessionId ? await host.journal.read(sessionId).catch(() => undefined) : undefined
     const installed = previous?.command === spec.command && previous?.state === 'installed'
 
+    // Mount before the message goes out: the host republishes its skill catalog at the next
+    // step, and a mount that lands after the steer shows up one step later than the task.
+    const mount = this.mountSkills(agent)
+    let text = spec.buildText({ rawInput, agent, locale, host, installed })
+    if (mount?.fallback) {
+      text += '\n\n' + t('cmd.skillsFallback').replace('{dir}', joinSkills(spec.persona?.directory))
+    }
+
     // `steer` takes a complete UserMessage, not a partial `{ content, source }`:
     // the host writes the message into a `user/message` session event as-is, and
     // a message without its own `id` and `role` fails session-log validation on
     // the next load. Build it the same way every other delivery does.
-    await agent.steer(userMessage(spec.buildText({ rawInput, agent, locale, host, installed })))
+    await agent.steer(userMessage(text))
 
     // Everything below is bookkeeping that the *person* can see fail. A throw after the message
     // was steered settles the command as an error, so the host renders the exception text and the
@@ -128,9 +179,13 @@ export class SessionCommand {
     const goal = goalOpened
       ? t(goalOpened === 'replaced' ? 'cmd.goalReplaced' : 'cmd.goalOpened').replace('{rounds}', String(host.goalRounds))
       : ''
+    const skills = mount?.mounted.length
+      ? t('cmd.skillsMounted').replace('{names}', mount.mounted.join(', '))
+      : ''
     return {
       kind: 'success',
-      text: (installed ? spec.receipt(rawInput, t, true, agent) : spec.receipt(rawInput, t, false, agent)) + carrier + goal,
+      text: (installed ? spec.receipt(rawInput, t, true, agent) : spec.receipt(rawInput, t, false, agent))
+        + carrier + goal + skills,
     }
   }
 
@@ -241,6 +296,7 @@ export class SessionCommand {
       .then(
         (task) => {
           if (combined.aborted) return
+          this.mountSkills(agent)
           host.deliver(agent, userMessage(task))
         },
         (error) => {
@@ -396,6 +452,7 @@ export class SessionCommand {
       signal: combined,
       model: spec.model,
       allow: spec.allow,
+      skills: this.roleSkills().skills,
       t,
     })
 

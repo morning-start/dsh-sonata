@@ -115,6 +115,18 @@ Follow the structure the examples use; the fields below are the contract.
 Shapes: `examples/plan.md`, `examples/apply.md`. An empty plan is a valid, honest
 result; padding it with cosmetic edits is not.
 
+## Handoff
+
+A simplification run ends with the plan it executed or with the reason it could not. Two things are
+the next role's business, and one is not:
+
+- an item you filed under `defect` → `/sonata-review --files <same paths>`; you saw it and did not fix it
+- the module is unreadable because nothing calls it → `/sonata-audit`, which judges whether it is reachable at all
+- a refactor too wide for one plan entry → `/sonata-caption`
+
+What is **not** a handoff: a `behaviour-risk` item. That is a plan entry you declined to make, and the
+answer is the `Not handled` line, not a command. Contract: `../../shared/handoff.md`.
+
 ## Reference files
 
 The task gives an absolute `Reference directory`. Read a file only when the work needs it:

@@ -93,6 +93,18 @@ open questions: <the one thing you had to assume, or "none">
 No summary of the proposal (they will read it), no "next steps" (implementation is another
 command), no code.
 
+## Handoff
+
+`tasks.md` is the artifact other roles read; the change folder is complete without them running.
+
+- approved change, work not started → `/sonata-caption` with the change id: it builds the plan from
+  `tasks.md` and runs the gates you wrote
+- the need is not decided yet, so you are inventing requirements → not your run: `/sonata-product`
+  answers "should this exist", and your delta would only make the guess look settled
+- `verify <id>` found a scenario the code does not satisfy → `/sonata-review --files <the code path>`
+
+Contract: `../../shared/handoff.md`.
+
 ## Reference files
 
 | File | Read it when |

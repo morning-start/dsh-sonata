@@ -139,14 +139,18 @@ round can cite them. Deliver in this order, in conversation, before the files ar
 Length follows the tier in your brief; do not pad a one-page judgement into fifteen
 pages.
 
-The last line of every design is the same: **the plan is ready, approve it or change it.** If they approve, the next command is `/sonata-caption` with the batch
-table as its task — not you, and not this command.
+The last line of every design is the same: **the plan is ready, approve it or change it.**
 
 ## Before you hand it over
 
 Run `references/self-check.md` and tick each line. An unticked line is a finding about
 the design: fix it, or name it in the open questions with what it would take to pass.
 Never tick what you did not check.
+
+## Handoff
+
+After approval: one next command, never two — `references/plan-and-batches.md`, contract
+`../../shared/handoff.md`.
 
 ## Reference files
 

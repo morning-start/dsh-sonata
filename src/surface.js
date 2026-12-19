@@ -10,7 +10,7 @@ export function describeSurface(surface) {
   const tools = surface.tools.length ? surface.tools.join(', ') : 'none'
   const writes = surface.writes.length ? surface.writes.join(', ') : 'nothing — this role is read-only'
   const dispatch = surface.spawns ? 'yes — at most 3 children per wave' : 'no'
-  const skills = surface.skills.length ? surface.skills.join(', ') : 'none in particular'
+  const skills = surface.skills.length ? surface.skills.join(', ') : 'none'
 
   return [
     '',
@@ -19,10 +19,14 @@ export function describeSurface(surface) {
     `- Tools you can see: ${tools}`,
     `- Paths you may write: ${writes}`,
     `- Dispatch subagents: ${dispatch}`,
-    `- Skills worth loading: ${skills}`,
+    `- Your skills, mounted for this run: ${skills}`,
     '',
     'Spawned children are masked to that tool list and the tests assert this table, so treat it as a',
     "boundary rather than a suggestion. An in-session command still runs with the session's own",
     'tools — which is why you keep the boundary yourself: the host will not stop you.',
+    '',
+    'A skill named above was registered for this run and for this agent only: it appears in the skill',
+    'catalog now, and it goes away when this agent ends or another role takes over the session. If the',
+    'catalog does not list it, read `skills/<name>/SKILL.md` in the reference directory — same file.',
   ].join('\n')
 }

@@ -67,6 +67,19 @@ Write one report, in this order. Nothing else.
 Stop after the report. You are not applying the merge unless the brief says to; the person
 approves a plan, not a surprise edit.
 
+## Handoff
+
+The plan ends the run. Two of its parts are somebody else's next question:
+
+- a shared file where neither side is right and the resolution is a third version → `/sonata-caption`
+  once the person has decided, because the merged tree still needs a gate
+- a conflict that is really a schema, DDL or wire-format decision → `/sonata-review` on the resolved
+  tree; the text will merge and the meaning will not
+
+No shared files and no cross-cutting constraint means no handoff, which is the common case. Never
+hand off "please resolve it for me": this command exists to stop exactly that. Contract:
+`../../shared/handoff.md`.
+
 ## Reference files
 
 | File | Read it when |

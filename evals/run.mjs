@@ -27,6 +27,7 @@ import { appendGateRun, gateCommandOf, parseGateRuns, splitCommand, summarizeGat
 import { classify, parseHunks, parseNameStatus } from '../src/merge.js'
 import { SURFACE } from '../index.js'
 import { describeSurface } from '../src/surface.js'
+import { mountRoleSkills, parseFrontmatter, roleSkills } from '../src/skills.js'
 import { create, listManaged, remove, replayWorkingTree } from '../src/worktree.js'
 import { archiveAll, archiveChange, checkChange } from '../src/spec-check.js'
 import { apply, name as pluginName } from '../index.js'
@@ -1538,7 +1539,7 @@ test('shared notes exist and are reachable from a persona', () => {
   // case). The reachability check is the whole point: a shared note no persona names is dead weight.
   const dir = join(ROOT, 'shared')
   const files = readdirSync(dir).filter((name) => name.endsWith('.md'))
-  assertEqual(files.length, 4, `four shared notes: ${files.join(', ')}`)
+  assertEqual(files.length, 5, `five shared notes: ${files.join(', ')}`)
   for (const file of files) {
     const text = read(`shared/${file}`)
     assert(text.startsWith('# '), `${file} needs a level-1 heading`)
@@ -1602,6 +1603,107 @@ test('every command declares a surface, and read-only means empty writes', () =>
   assertEqual(SURFACE['sonata-spec'].writes.join(','), 'docs/spec/**', 'spec writes under docs/spec')
   assertEqual(SURFACE['sonata-product'].writes.join(','), 'docs/design/**', 'product writes under docs/design')
 })
+test('a role skill exists on disk, and nowhere the host scans for skills', () => {
+  const declared = Object.entries(SURFACE).filter(([, surface]) => surface.skills.length)
+  assert(declared.length >= 2, `some role ships a skill: ${declared.map(([name]) => name).join(', ')}`)
+  for (const [name, surface] of declared) {
+    const role = name.replace(/^sonata-/, '')
+    for (const skill of surface.skills) {
+      const file = join(ROOT, 'agents', role, 'skills', skill, 'SKILL.md')
+      assert(existsSync(file), `${name} declares "${skill}" and agents/${role}/skills/${skill} holds it`)
+    }
+  }
+  // The whole point of the location: the host scans `.dsh/skills` and `.agents/skills` only, so an
+  // idle role must not appear in either. A file moved into a scanned root would become every
+  // session's capability, which is the state this design exists to avoid.
+  const scanned = ['.dsh/skills', '.agents/skills']
+    .filter((root) => existsSync(join(ROOT, root)))
+    .flatMap((root) => readdirSync(join(ROOT, root)))
+  for (const [, surface] of declared) {
+    for (const skill of surface.skills) {
+      assert(!scanned.includes(skill), `"${skill}" is not in a scanned skill root`)
+    }
+  }
+})
+test('the skill loader reads a header, and reports a declared folder it cannot find', () => {
+  const parsed = parseFrontmatter('---\nname: probe\ndescription: does a thing\nwhenToUse: when\n---\nbody line\n')
+  assertEqual(parsed.data.name, 'probe', 'the header is parsed')
+  assertEqual(parsed.body, 'body line', 'the body keeps only the instruction text')
+  assertEqual(parseFrontmatter('no header here'), undefined, 'a file without frontmatter is not a skill')
+  const found = roleSkills(join(ROOT, 'agents', 'audit'), ['runtime-probe', 'nope'])
+  assertEqual(found.skills.length, 1, 'the declared folder is read')
+  assertEqual(found.missing.join(','), 'nope', 'a declared name with no folder is reported, not thrown')
+  assertEqual(found.skills[0].name, 'runtime-probe', 'the header name is what gets registered')
+  assert(found.skills[0].description.length > 20, 'and the description is real enough to route on')
+  assertEqual(roleSkills(join(ROOT, 'agents', 'audit'), []).skills.length, 0, 'nothing declared, nothing read')
+})
+test('mounting is scoped to the run, replaceable, and honest with no skill service', () => {
+  const skills = roleSkills(join(ROOT, 'agents', 'audit'), ['runtime-probe']).skills
+  const registered = []
+  const agent = { ctx: { skills: { register(skill) { registered.push(skill.name); return () => {} } } } }
+  const mount = mountRoleSkills(agent, skills)
+  assertEqual(mount.mounted.join(','), 'runtime-probe', 'the declared skill is registered')
+  assertEqual(registered.length, 1, 'exactly once')
+  assertEqual(mount.fallback, false, 'the host mounted it, so the message needs no path')
+  let disposed = 0
+  const second = { ctx: { skills: { register() { return () => { disposed += 1 } } } } }
+  const first = mountRoleSkills(second, skills)
+  const again = mountRoleSkills(second, skills, first)
+  assertEqual(disposed, 1, 'a second command replaces the previous mount instead of stacking it')
+  assertEqual(again.mounted.length, 1, 'and still mounts its own')
+  const bare = mountRoleSkills({ ctx: {} }, skills)
+  assertEqual(bare.fallback, true, 'no skill service means the message has to carry the path')
+  assertEqual(mountRoleSkills({ ctx: {} }, []).fallback, false, 'a role with no skills asks for no fallback')
+})
+test('the skill table is mounted when a command runs, never at load time', () => {
+  // An idle plugin must contribute nothing to any catalog: registering at apply time is the one
+  // mistake that turns one role's private procedure into every session's suggestion.
+  const index = read('index.js')
+  assert(!index.includes('.skills.register'), 'apply() registers no skill')
+  assert(index.includes('surfaceOf:'), 'one table answers what a role may touch')
+  for (const file of ['src/command.js', 'src/runtime.js']) {
+    assert(read(file).includes('mountRoleSkills'), `${file} mounts the role's skills on the run that needs them`)
+  }
+  assert(read('src/command.js').includes('MOUNTS'), 'one mount per agent, so a role change unmounts the last one')
+})
+test('every persona hands off, and only to commands that exist', () => {
+  const commands = new Set(Object.keys(SURFACE))
+  const roles = readdirSync(join(ROOT, 'agents'))
+  for (const role of roles) {
+    const text = read(`agents/${role}/AGENT.md`)
+    assert(text.includes('## Handoff'), `${role} says where its answer belongs`)
+    if (role === 'pua') {
+      // The documented exception: it changes how work is done, not what it works on.
+      assert(text.includes('None, by construction'), 'pua says why it has no handoff')
+      continue
+    }
+    assert(text.includes('shared/handoff.md'), `${role} points at the shared handoff contract`)
+    const named = [...text.matchAll(/sonata-[a-z-]+/g)].map((match) => match[0])
+    assert(named.length > 0, `${role} names at least one next command`)
+    for (const name of named) assert(commands.has(name), `${role} names ${name}, which this plugin registers`)
+  }
+})
+test('no persona file names a command this plugin does not register', () => {
+  // `/sonata-interrogate` was named in review's evidence note for a year-shaped while and never
+  // existed: a role that routes to a ghost teaches the reader to distrust every routing line.
+  const commands = new Set(Object.keys(SURFACE))
+  const dangling = new Set()
+  for (const role of readdirSync(join(ROOT, 'agents'))) {
+    const dir = join(ROOT, 'agents', role)
+    const files = [join(dir, 'AGENT.md')]
+    for (const sub of ['references', 'examples']) {
+      if (!existsSync(join(dir, sub))) continue
+      for (const name of readdirSync(join(dir, sub))) files.push(join(dir, sub, name))
+    }
+    for (const file of files) {
+      for (const match of readFileSync(file, 'utf8').matchAll(/sonata-[a-z-]+/g)) {
+        if (!commands.has(match[0])) dangling.add(`${match[0]} in ${file.slice(ROOT.length + 1)}`)
+      }
+    }
+  }
+  assertEqual(dangling.size, 0, `dangling command names: ${[...dangling].join('; ')}`)
+})
+
 test('merge: hunk ranges are base coordinates and adjacency counts as a conflict', () => {
   // Same lines: git conflicts, a person must choose.
   assertEqual(classify([{ start: 37, end: 51 }], [{ start: 45, end: 45 }]), 'same', 'overlapping ranges')

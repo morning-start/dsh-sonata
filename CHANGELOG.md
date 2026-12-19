@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.0 — 2026-12-19
+
+**角色之间接上了线，角色技能也终于"用时才有"。** 没有命令改名，没有契约变形；变的是角色之间的关系，和技能挂载的时机。
+
+- **每个角色新增 `## Handoff`。** 十一个角色原来是十一个终点：各自完整，但除了三处人为约定的分界句，没有任何地方告诉读者"这里该换人了"。现在每份 persona 末尾有只适用于它自己的两三行，契约与路由表在 `shared/handoff.md`（新文件，也是第一份跨角色写"下一步"的材料）。`pua` 明写"没有交接"并说明原因——它改的是做事方式，不是做事对象。
+- **`SURFACE.skills` 从建议变成硬约束。** 角色的技能放在 `agents/<role>/skills/<name>/SKILL.md`——刻意不在宿主扫描的技能根下面，所以闲置时它不在任何会话的技能目录里；命令跑起来时注册进**这次运行所属 agent 自己的 scope**，换角色（或子 agent 结束）即卸载。宿主没有技能服务时回退成"回执给路径 + 人格写路径"，不静默失败。测试守着四件事：声明的目录存在、不在扫描根里、`apply()` 里没有任何注册、挂载可替换。
+- **`audit` 和 `correct` 各得一个真技能。** `runtime-probe`（三级取证：静态 / 命令 / 会话，怎么在隔离 profile 里看它闭合）与 `regression-proof`（守卫必须先红一次：破坏 → 留输出与退出码 → 还原 → 再绿）。选这两个是因为这两步原文确实缺过程，而且只有它们会用。
+- **修掉两处错的路由。** `review/references/evidence.md` 让人去 `/sonata-interrogate`——这个命令不存在，改成 `/sonata-caption` 派三个专家，并说清"立场由 review 给、树由循环给"。`product` 曾声明 `ui-design` 技能，那是宿主的用户级技能、本仓库不发布，挂载必然落空，改为 `[]` 并留作建议。
+- **`product` 的重复句删了。** "批准后下一条命令是 caption"与新的 Handoff 段重复，路由细节下沉到 `references/plan-and-batches.md`。
+
+`docs/agents-overview.md` 是这次的底稿：十一个角色的现状表、当时的连接图（含六个出入度为 0 的角色）、以及这次的三处改动。
+
 ## 1.1.0 — 2026-12-17
 
 **DSH 0.3 support, and four fixes the real sessions asked for.** No command was renamed and no

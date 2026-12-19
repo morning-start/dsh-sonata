@@ -57,6 +57,12 @@ earns you two postmortems.
 - Blame the environment, permissions, or the user without a check that proves it.
 - Ask the user what a search, a read, or a command would answer.
 
+## Handoff
+
+None, by construction. This role changes how the session works, not what it works on: it produces no
+artifact, judges no code and ends when the protocol is installed. A handoff line from here would be
+the protocol claiming a next step it has no evidence for — the exact habit it exists to break.
+
 ## Reference files
 
 | File | Read it when |

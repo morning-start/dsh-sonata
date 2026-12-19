@@ -173,8 +173,36 @@ agents/pua/
 | [shared/principles.md](shared/principles.md) | 12 条原则：证明它工作、先减后加、修根因、可验证单元、测行为不测实现、幂等、先迁移后删、守边界、先建模再加字段、读者负担、上下文窗口、攻击前提 | caption 的 `loop.md`、`evidence.md` |
 | [shared/verification.md](shared/verification.md) | 门禁怎么选：四个问题、证据三级（走到入口 / 单测 / 只读代码）、怎么证明一个新守卫、「门禁绿但功能没在」 | caption 的 `evidence.md` |
 | [shared/state-model.md](shared/state-model.md) | 场景卡缺的那张表：from / trigger / to / who / **非法孪生**——非法转移是需求，该进 spec delta | product 的 `scenario-cards.md` |
+| [shared/handoff.md](shared/handoff.md) | 交接什么时候成立、一行的确切格式、信号 → 下一条命令的路由表 | 每个 persona 末尾的 `## Handoff`；caption 的 `roles.md`、product 的 `plan-and-batches.md` |
 
 三条规矩：**不能放 `agents/` 下**（那里每个目录都被当作角色，要求 < 9KB 的 `AGENT.md` 和一份评测用例）；**从 references 指过去**，不占 `AGENT.md` 的字符预算；**必须可达**——测试会走一遍 references，没人引用的共享材料算红。
+
+## 角色之间怎么接力
+
+十一个角色原来是十一个终点：各自完整，但没人告诉读者"这里该换人了"。现在每个 persona 末尾有一节 `## Handoff`，写**只适用于它自己**的两三行，规则和路由表在 [shared/handoff.md](shared/handoff.md)。
+
+四条规矩，各自防一种假交接：
+
+- **一次只写一行**——两个下家是让用户替你排序，那是个可以直接问的问题。
+- **`why` 写下一个问题，不写你的结论**——"这个能力是 half" 是结论；"三个缺口先补哪个"才是问题。
+- **`evidence` 必须可粘贴**：`path:line`、台账 slug、带退出码的门禁命令。指回自己这段对话不算，下一个 agent 读不到它。
+- **没东西可交就不写**——干净的一次审查本来就没有下家。
+
+`pua` 是唯一明写"没有交接"的角色，并把原因写在段里。
+
+## 角色技能：用时挂上，不用就没有
+
+角色可以有**只属于它自己**的技能：`agents/<role>/skills/<name>/SKILL.md`。这个位置刻意不在宿主会扫的技能根（`.dsh/skills`、`.agents/skills`、用户根、bundled）下面，所以**闲置时它不在任何会话的技能目录里**。
+
+- **挂载**：命令跑起来时，插件把 `SURFACE.skills` 声明的技能注册进这次运行所属 agent 自己的 scope。宿主每一步都按 `scope` 读技能目录，所以下一步就能看到；注册随该 agent 的 scope 一起销毁。
+- **卸载**：同一会话跑第二条命令时，上一个角色的技能先 dispose 再挂新的；子 agent 的技能随子 agent 结束消失。
+- **退化**：宿主没有技能服务时不静默失败——回执附一行技能目录路径，人格也写了"目录里没有就直接读 `skills/<name>/SKILL.md`"。
+
+这就是"用的时候能调用、不用的时候不启用"的机制：不是靠模型自觉，是注册点在我们手里。它同时让 `SURFACE.skills` 从"写给人看的一列"变成硬约束——没声明就不会挂载，目录存在也不算。
+
+（界限说清楚：挂载语义依据宿主 `ctx.skills` 的分层 scope 实现，真宿主探针尚未跑；失败会被兜住并退回"给路径"，所以最坏是少一个技能，不是命令报错。验法与现状见 [docs/agents-overview.md](docs/agents-overview.md) 末节。）
+
+目前只有两个角色带技能，因为只有这两步是真的缺、且只有它会用：`audit` 的 `runtime-probe`（把"接线看着对"变成"我看到它闭合了"）、`correct` 的 `regression-proof`（守卫必须先红一次）。其余角色留空不是缺陷：`merge` 的 git 命令已在 `references/method.md`，`scrub` 的 grep 家族已在 `references/patterns.md`，再包一层只是同一份材料换个入口。
 
 ## 为什么是插件而不是技能
 
@@ -189,6 +217,8 @@ agents/pua/
 | 状态、取消、落盘 | 能 | 不能 |
 
 最硬的一条是隔离：主 agent 审查自己刚写的改动会带着"我当时为什么这么写"的记忆；简化也会顺着自己的思路改。skill 只能把文本塞进当前上下文，正好抹掉这个性质。所以 persona 放在插件里，按 skill 的方式组织。
+
+表里"skill 每轮都要付名称+描述"这条对**角色技能**不成立，因为挂载点是插件自己的：不跑那条命令，它就一次也没注册过（见上节）。代价是它只在被挂载的那个 agent 里可用——跨会话、跨角色都读不到，这是设计，不是限制。
 
 ## caption 循环
 

@@ -17,6 +17,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { SURFACE } from '../../../../index.js'
+
 const CAP = 12_000
 const FLOOR = 800
 const REFERENCE_MIN = 400
@@ -93,6 +95,14 @@ for (const role of roles) {
   const refs = markdownIn(`agents/${role}/references`)
   const examples = markdownIn(`agents/${role}/examples`)
   const mentioned = pointers(text)
+  // A role's skills are mounted at run time from this list, so a declaration without a folder is
+  // a capability that silently never appears. The table is the authority, the folder is the proof.
+  const skills = SURFACE[`sonata-${role}`]?.skills ?? []
+  for (const skill of skills) {
+    if (!exists(`agents/${role}/skills/${skill}/SKILL.md`)) {
+      problems.push(`${role}: declares skill "${skill}" but agents/${role}/skills/${skill}/SKILL.md is missing`)
+    }
+  }
 
   rows.push({
     role,
@@ -100,6 +110,7 @@ for (const role of roles) {
     headroom: CAP - size,
     refs: refs.length,
     examples: examples.length,
+    skills: skills.length,
     cases: (cases.get(role) ?? []).length,
   })
 
@@ -139,11 +150,11 @@ for (const role of roles) {
 const pad = (value, width) => String(value).padStart(width)
 const width = Math.max(9, ...rows.map((row) => row.role.length))
 
-console.log(`${'role'.padEnd(width)}  ${pad('AGENT', 6)}  ${pad('headroom', 8)}  refs  examples  cases`)
-console.log(`${'-'.repeat(width)}  ${'-'.repeat(6)}  ${'-'.repeat(8)}  ----  --------  -----`)
+console.log(`${'role'.padEnd(width)}  ${pad('AGENT', 6)}  ${pad('headroom', 8)}  refs  examples  skills  cases`)
+console.log(`${'-'.repeat(width)}  ${'-'.repeat(6)}  ${'-'.repeat(8)}  ----  --------  ------  -----`)
 for (const row of rows) {
   console.log(
-    `${row.role.padEnd(width)}  ${pad(row.size, 6)}  ${pad(row.headroom, 8)}  ${pad(row.refs, 4)}  ${pad(row.examples, 8)}  ${pad(row.cases, 5)}`,
+    `${row.role.padEnd(width)}  ${pad(row.size, 6)}  ${pad(row.headroom, 8)}  ${pad(row.refs, 4)}  ${pad(row.examples, 8)}  ${pad(row.skills, 6)}  ${pad(row.cases, 5)}`,
   )
 }
 

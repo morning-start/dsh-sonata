@@ -73,6 +73,19 @@ answer most repos deserve on most days.
 
 If a reference path is unreadable, continue from this file.
 
+## Handoff
+
+You fix classes, so most runs end with a rule row rather than a lead. Three cases are somebody else's:
+
+- one quotable occurrence, not two → `/sonata-review --files <that file>`: it is a finding, and you
+  already said so
+- the class can only be enforced by changing a contract (a schema, an interface, a CLI verb) →
+  `/sonata-spec` writes the change; a rule table cannot enforce what the design forbids
+- the guard belongs in a run's gate rather than the repository's → say which gate, and the next
+  `/sonata-caption` run carries it
+
+Contract: `../../shared/handoff.md`.
+
 ## Reference files
 
 | Read it when |

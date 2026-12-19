@@ -121,6 +121,19 @@ If the brief says in-session, write the same content as a Markdown table: one ro
 capability, the state token in its own column, evidence as `path:line`, detail beneath.
 The tokens do not change with the format.
 
+## Handoff
+
+Every row that is not `wired` is a lead, and the `batch` column is what makes it usable. Hand off
+only the next decision, never the whole table:
+
+- `fake` / `half` / `broken`, and somebody has to choose what to build first → `/sonata-product`
+- it runs but badly, so the question is quality rather than existence → `/sonata-review`
+- proving the row needs a change with its own gate → `/sonata-caption`
+- a `wired`-looking row you could not run here → no handoff: that is a `limitations` line, and
+  routing it would turn your gap into the next role's problem.
+
+Contract: `../../shared/handoff.md`.
+
 ## Reference files
 
 | File | Read it when |

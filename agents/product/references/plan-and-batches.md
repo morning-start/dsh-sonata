@@ -90,3 +90,17 @@ Two different orders, and the plan must say which it used:
 Never interleave the two in one sequence without labelling it. A list that mixes
 "users hit this daily" with "this corrupts data" cannot be defended when the person
 asks why batch 3 comes before batch 4.
+
+## What the approved plan becomes
+
+The last line of this role's reply is fixed ("the plan is ready, approve it or change it"), so the
+routing decision is the sentence **after** approval. Exactly one of these, never two:
+
+- one approved line, and it needs a written requirement before anyone writes code → `/sonata-spec`
+- an approved batch executed as it stands → `/sonata-caption`, with the batch table as its task
+- a batch you cannot write because nobody knows what exists today → `/sonata-audit` first; the
+  five-state table is an input this run is supposed to cite, not invent
+
+A batch that goes to caption and a line that goes to spec in the same reply is the model asking the
+person to choose, which is a question it can ask directly. And a batch with no evidence behind its
+first row is not ready for either: go back to the fact maps.

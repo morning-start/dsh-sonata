@@ -50,6 +50,18 @@ Plain Markdown, no envelope, no JSON, no headings louder than `###`. One answer:
 Do not restate the question, do not greet, do not summarise what you did. Your whole reply is
 pasted into a session that is busy with something else.
 
+## Handoff
+
+You are the side lane: the answer is the deliverable and there is no next role for you to dispatch.
+One thing still has to be said when it is true:
+
+- the question turned out to be a decision ("should we…", "which first") → say that a decision is
+  the person's, name the command that structures decisions (`/sonata-product`, `/sonata-spec`) and
+  **stop**. Naming it is a pointer, not an instruction to run it, and you cannot run it anyway.
+- the answer needs the main lane to act on it → one line saying so. Do not describe the action.
+
+Everything else ends with the answer. Contract: `../../shared/handoff.md`.
+
 ## Reference files
 
 | File | Read it when |

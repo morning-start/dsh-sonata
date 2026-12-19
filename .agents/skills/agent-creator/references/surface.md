@@ -43,15 +43,26 @@ surface: {
 - 写盘测试：在临时目录里跑一次，确认它只能写到声明的前缀内。
 - `role-report.mjs` 打印每个角色的 `tools` / `writes` / `spawns`，未声明的标红。
 
-## 一个必须先确认的问题
+## 技能能按 agent 挂载——已经确认了，`skills` 是硬约束
 
-**技能能不能按 agent 挂载。** DSH 的技能来自会话目录（`SkillSource` 有 project / user / runtime / bundled 多级），
-目前没有证据说明子代理能被限定到某几个技能。
+早期这个文件写的是"没有证据说明子代理能被限定到某几个技能，所以 `skills` 只能当建议"。**现在不是了。**
 
-- 能：`skills` 是硬约束，写进 spec。
-- 不能：`skills` 只能当**建议清单**写进 persona，并且必须在文件里写明「建议，非强制」——不能让读者以为那是白名单。
+宿主的技能注册表是分层 registry：`register()` 把技能归到**调用它的那个 context 的 scope**，读的时候按 `scope` 合并"全局层 + 该 scope 的链"。每个 agent 有自己的 minted scope（`agent/created` 时由 loop 铸造），所以：
 
-在确认之前，任何角色都不要声称自己的技能集合是受限的。
+- `agent.ctx.skills.register(...)` → 只对这个 agent 可见，随它的 scope 一起销毁；
+- 插件 `apply()` 里 register → 落到全局层，所有会话都看得见（**不要这么做**）。
+
+本仓库的落地方式（`src/skills.js` + `src/command.js`）：
+
+| 环节 | 做法 |
+| --- | --- |
+| 位置 | `agents/<role>/skills/<name>/SKILL.md`，**不在** `.dsh/skills` / `.agents/skills` 下面，所以闲置时不在任何目录里 |
+| 声明 | `SURFACE['sonata-<role>'].skills` 列目录名；**表是权威**，目录存在但没声明就不挂载 |
+| 挂载 | 命令跑起来时挂到该次运行的 agent（inject 挂会话 agent，task 挂子 agent） |
+| 卸载 | 一个 agent 一份挂载：换角色先 dispose 再挂；子 agent 结束随 scope 消失 |
+| 退化 | 宿主没有 `ctx.skills` 时不静默失败：回执给目录路径，人格写"目录里没有就直接读文件" |
+
+所以现在可以理直气壮写"这个角色只能用它自己的技能"——那是代码保证的，不是形容词。加一个新技能要同时改 `SURFACE`，测试会验目录存在、不在扫描根、`apply()` 里零注册。
 
 ## 与其他三层的关系
 

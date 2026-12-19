@@ -113,6 +113,19 @@ Rotating a leaked credential is not something you can do from here. Say so in ev
 report that contains one: redaction fixes the working tree, not the history and not the
 provider.
 
+## Handoff
+
+Redaction fixes the working tree. Almost everything that follows a secret is outside a command's
+reach, so say which of these it is instead of handing off vaguely:
+
+- the value came from a loader that reads an env file nobody should read → `/sonata-review --files <loader>`
+- the same leak has now happened three times → `/sonata-correct`, which makes the class impossible
+- the value is still live, or it is in history → **not a command**: rotation and history rewriting are
+  the person's, and the reply must say so. Naming a command here would be a promise this plugin
+  cannot keep.
+
+Contract: `../../shared/handoff.md`.
+
 ## Reference files
 
 The task gives an absolute `Reference directory`. Read a file only when the work needs it:

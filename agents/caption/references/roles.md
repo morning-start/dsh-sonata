@@ -45,9 +45,21 @@ persona is the contract, the brief is the scope. No command has to run.
 - To avoid a decision of your own ("let product decide whether to do this") — that is your job.
 - As a second opinion on code you just wrote — that is review's job, not a vote.
 - For something you can read in one file in one minute. Dispatching costs a whole context.
+
 ## Two skills worth naming
 
 - **`scenario-driven-product-design`** — when the program still needs a direction call, that is the
   product persona's method; it produces scenarios and a batch table, not a plan you can execute.
 - **`ui-design`** — only for a slice that actually has a screen. Loading it for a backend slice costs
   context and buys nothing.
+
+## Handing a finished loop on
+
+When the loop ends with something that belongs to another role, the ledger keeps the record and the
+reply carries one line. The contract — when a handoff is justified, the exact shape of the line, and
+the signal-to-command table — is `../../../shared/handoff.md`. Read it before you write the line,
+because the usual failure is a handoff that is really an open question the run should have asked.
+
+The one case worth naming twice: a slice whose question **is** review, simplify or scrub is not a
+handoff at all. Dispatch it now — `/sonata-review sub --files <paths>` and its two neighbours run the
+same role in a child — because a later run cannot see what this loop learned about the paths.

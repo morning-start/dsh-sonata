@@ -253,6 +253,8 @@ export function apply(ctx, config = {}) {
     localeNow,
     ledgerDirectory,
     designDirectory,
+    /** One table decides what a role can touch: it masks the child, fills the prompt block and names the skills. */
+    surfaceOf: (name) => SURFACE[name],
     translate: (locale, key) => translate(locale, key),
     deliver(agent, message) {
       try {
@@ -722,20 +724,22 @@ export function apply(ctx, config = {}) {
  * cannot narrow the host session it is injecting into. `writes` and `spawns` are asserted here so
  * a role that claims to be read-only has to stay read-only in the table too.
  */
-// skills is advisory, not enforced: a spawned child inherits the session's skill catalog (the
-// subagent service has no skill option), so a role only uses a skill its persona tells it to load.
+// `skills` names folders under `agents/<role>/skills/`. They are mounted into the run's own scope
+// when the command runs and disposed when that agent ends, so an idle role contributes nothing to
+// any session's catalog — see `src/skills.js` for why that is the only way to keep a role's
+// capability from becoming everyone's.
 export const SURFACE = {
   'sonata-review': { tools: ['read', 'grep', 'glob', 'bash', 'write'], writes: ['<cwd>/**'], spawns: false, skills: [] },
   'sonata-simplify': { tools: ['read', 'grep', 'glob', 'bash', 'write'], writes: ['<cwd>/**'], spawns: false, skills: [] },
   'sonata-scrub': { tools: ['read', 'grep', 'glob', 'write'], writes: ['<cwd>/**'], spawns: false, skills: [] },
-  'sonata-audit': { tools: ['read', 'grep', 'glob'], writes: [], spawns: false, skills: [] },
+  'sonata-audit': { tools: ['read', 'grep', 'glob'], writes: [], spawns: false, skills: ['runtime-probe'] },
   'sonata-merge': { tools: ['read', 'grep', 'glob', 'bash'], writes: [], spawns: false, skills: [] },
   'sonata-ask': { tools: ['read', 'grep', 'glob'], writes: [], spawns: false, skills: [] },
   'sonata-spec': { tools: ['read', 'grep', 'glob', 'write'], writes: ['docs/spec/**'], spawns: false, skills: [] },
-  'sonata-product': { tools: ['read', 'grep', 'glob', 'write'], writes: ['docs/design/**'], spawns: false, skills: ['ui-design'] },
+  'sonata-product': { tools: ['read', 'grep', 'glob', 'write'], writes: ['docs/design/**'], spawns: false, skills: [] },
   'sonata-caption': { tools: ['read', 'grep', 'glob', 'bash', 'write', 'subagent', 'wait_agent', 'todo_write'], writes: ['<cwd>/**'], spawns: true, skills: [] },
   'sonata-pua': { tools: [], writes: [], spawns: false, skills: [] },
-  'sonata-correct': { tools: ['read', 'grep', 'glob', 'bash', 'write'], writes: ['<cwd>/**', 'docs/correct/**'], spawns: false, skills: [] },
+  'sonata-correct': { tools: ['read', 'grep', 'glob', 'bash', 'write'], writes: ['<cwd>/**', 'docs/correct/**'], spawns: false, skills: ['regression-proof'] },
   'sonata-status': { tools: [], writes: [], spawns: false, skills: [] },
   'sonata-cancel': { tools: [], writes: [], spawns: false, skills: [] },
 }

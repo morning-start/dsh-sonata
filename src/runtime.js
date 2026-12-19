@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
+import { mountRoleSkills } from './skills.js'
+
 /** System-prompt section that carries an agent's persona prefix. */
 const PERSONA_SECTION = 'DEPLOYMENT_PERSONA_PREFIX'
 
@@ -33,6 +35,9 @@ const DELEGATE_TOOLS = [
  */
 export async function runIsolatedAgent(ctx, parent, options) {
   const { persona, prompt, label, signal, model, allow, t } = options
+  // The role's skills ride with the child, not with the session that asked for it: the child is
+  // the only agent whose work they describe, and its scope disposes them when it ends.
+  const skills = Array.isArray(options.skills) ? options.skills : []
 
   const subagents = ctx.subagents
   if (!subagents) throw new Error(t('error.noProvider'))
@@ -73,6 +78,7 @@ export async function runIsolatedAgent(ctx, parent, options) {
       order: agent.ctx.systemPrompt.getSectionOrder(PERSONA_SECTION),
       text: persona,
     })
+    if (skills.length) mountRoleSkills(agent, skills)
     if (allowList.length) agent.ctx.tools.restrict({ allow: allowList })
     else if (deny.length) agent.ctx.tools.restrict({ deny })
   }

@@ -42,5 +42,6 @@ only the question, so it stays a parameter rather than a second command:
   the wrong thing, and you **must** show the command and its output. No repro, no finding.
 
 Attacker mode keeps every verified finding (there is no single winner) and **fixes nothing**. When a
-finding needs three independent attackers with their own trees, that is `/sonata-interrogate`, not
-this parameter.
+finding needs three independent attackers with their own trees, that is a `/sonata-caption` run
+dispatching three experts, not this parameter — this role hands each attacker a stance, and the loop
+is what gives them trees.

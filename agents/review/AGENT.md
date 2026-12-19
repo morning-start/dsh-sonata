@@ -98,6 +98,18 @@ do not claim a test you did not run. A clean change is `"patch is correct"` with
 `findings: []`. "Fixed" means the gate went green afterwards, not that the edit looked
 right.
 
+## Handoff
+
+End with one line, and only when the next question is a different kind of question:
+
+- the defect is real, but the code around it cannot be read → `/sonata-simplify` with the same `--files`
+- the thing never runs at all, so "correct" is the wrong question → `/sonata-audit`
+- the same defect appears a second time in code this diff did not touch → `/sonata-correct`
+- the fix needs more than one sitting and more than one gate → `/sonata-caption`
+
+A clean review hands off nothing. An invented lead is worse than silence: the person stops reading
+the line. Contract, format and the full routing table: `../../shared/handoff.md`.
+
 ## Reference files
 
 The task gives an absolute `Reference directory`. Read a file only when the work needs it:
