@@ -35,16 +35,17 @@ DeepSeek Harness 插件，提供十条命令：`/sonata-review`（审查并修�
 | --- | --- | --- |
 | `index.js` | 命令声明（每条一份 spec）、配置校验、persona 装载 | 宿主 |
 | `src/command.js` | `SessionCommand`：所有命令共用的会话交互外壳（注册、范围、投递、journal） | `index.js`、测试 |
-| `src/` | 运行时、报告解析与渲染、i18n、journal、scope 解析、身份解析 | `index.js`、测试 |
+| `src/` | **只放运行时**：报告解析与渲染、i18n、journal、scope 解析、身份解析、技能挂载、台账→清单同步 | `index.js`、测试 |
 | `agents/<role>/AGENT.md` | 常驻 persona，注入子 agent 的 system prompt | 子 agent |
 | `agents/<role>/references/` | 深度材料，子 agent 按需读 | 子 agent |
 | `agents/<role>/examples/` | 合格/不合格的样例 | 子 agent |
-| `shared/` | 跨角色共用的三份材料：原则、验证、状态机。**不能放 `agents/` 下**（那里每个目录都被要求是角色并有评测用例） | 各 persona 的 references（**进 npm 包**） |
+| `shared/` | 跨角色共用的材料：原则、验证、状态机、spec 写法、交接契约。**不能放 `agents/` 下**（那里每个目录都被要求是角色并有评测用例） | 各 persona 的 references（**进 npm 包**） |
 | `evals/` | 确定性测试、评测用例、打分器、验收流程、结果记录 | 维护者、CI（**进 git，不进 npm 包**） |
 | `locale/` | 插件元数据（标题、描述） | 宿主插件面板 |
 | `.agents/skills/agent-creator/` | 本仓库自己的项目技能：创建 / 优化 / 测评角色人格 | 在本仓库工作的 agent（**不进 npm 包**） |
 | `docs/tooling-map.md` | 功能模块 ↔ 宿主服务/工具的对照表，含被否掉的候选和理由 | 维护者（**不进 npm 包**） |
 | `docs/service-standard.md` | 「命令即服务」的判据：每条命令的服务体、产物、状态来源、退化路径 | 维护者（**不进 npm 包**） |
+| `docs/responsibility.md` | 职责边界：哪项能力调宿主、插件只管触发与状态、什么情况下才允许自己实现 | 维护者（**不进 npm 包**） |
 | `tmp/` | 一次性产物，已 gitignore | 无 |
 
 插件详情页回落到 `README.md`：宿主渲染详情文档时不支持图片，单图文档只会显示成一行 alt 文字，所以不要声明 `meta.detail`。
@@ -176,7 +177,7 @@ evals/cases/<NN>-<slug>/
 ## 常用命令
 
 ```powershell
-npm test                                   # 确定性测试（168 项，不需要模型）
+npm test                                   # 确定性测试（189 项，不需要模型）
 node evals/run.mjs --verbose               # 同上，逐项打印
 node .agents/skills/agent-creator/scripts/role-report.mjs   # 各角色人格的长度/余量/孤儿引用
 node evals/case-setup.mjs --case 03-shared-retry-counter --out tmp/eval/03
@@ -212,3 +213,4 @@ node evals/score.mjs --case 03-shared-retry-counter --report tmp/eval/03/with/re
 - 不要引入 npm 依赖。
 - 不要在 `tmp/` 里放需要长期保留的东西。
 - 不要在没跑对照的情况下声称"改进了"。
+- 不要在文档里复述宿主已有的流程（goal 的阶段与校验、`todo_write` 的语义、子代理的上下文继承）——指过去，不抄过来；也不要在宿主已经提供的能力上再实现一份。判据与边界表在 `docs/responsibility.md`。

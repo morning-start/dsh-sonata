@@ -29,7 +29,7 @@ import { classify, parseHunks, parseNameStatus } from '../src/merge.js'
 import { SURFACE } from '../index.js'
 import { describeSurface } from '../src/surface.js'
 import { mountRoleSkills, parseFrontmatter, roleSkills } from '../src/skills.js'
-import { create, listManaged, remove, replayWorkingTree } from '../src/worktree.js'
+import { create, listManaged, remove, replayWorkingTree } from './worktree.js'
 import { archiveAll, archiveChange, checkChange } from '../src/spec-check.js'
 import { apply, name as pluginName } from '../index.js'
 import { Journal } from '../src/journal.js'
@@ -1122,14 +1122,19 @@ test('caption: the protocol carries the loop, not a checklist', () => {
   for (const marker of ['/sonata-product', '/sonata-audit', 'The approval gate is not optional']) {
     assert(text.includes(marker), `the routing rule is missing: ${marker}`)
   }
-  // The goal and the task list are host tools, not plugin state: the persona has to name
-  // them or the model has no reason to reach for them (they were never mentioned before).
-  for (const marker of ['create_goal', 'update_goal', 'todo_write', 'The ledger wins', '| deps:', '| owner:', 'wait_agent', 'ask_user_question']) {
+  // The goal and the task list are host tools, not plugin state. The plugin opens the goal and
+  // derives the list; what the persona has to name is the part the model still owns — read the
+  // goal before editing it, close it on the criteria, and apply the pushed list.
+  for (const marker of ['get_goal', 'update_goal', 'todo_write', 'The ledger wins', '| deps:', '| owner:', 'wait_agent', 'ask_user_question']) {
     assert(text.includes(marker), `the host-tool rule is missing: ${marker}`)
   }
-  // Both decisions are shape predicates, not things the person has to ask for. A live run
-  // (iteration 14) dispatched two children on the strength of the second line alone.
-  for (const marker of ['three or more items', 'two or more ready items']) {
+  assert(!text.includes('create_goal'),
+    'the persona does not tell the model to open a goal: the command did, and the goal tool refuses a plugin turn')
+  // Two shape predicates, not things the person has to ask for. The goal's trigger moved to the
+  // plugin (it opens one per run), so what the persona must still decide is when to close it — a
+  // run is one turn only after the goal is closed. A live run (iteration 14) dispatched two
+  // children on the strength of the second line alone.
+  for (const marker of ['turned out to be a single turn', 'two or more ready items']) {
     assert(text.includes(marker), `the autonomy trigger is missing: ${marker}`)
   }
   const loop = read('agents/caption/references/loop.md')

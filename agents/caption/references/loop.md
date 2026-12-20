@@ -41,40 +41,31 @@ Five rules make it a plan rather than a wish:
 Ticking is a claim: the entry beside it carries the command and its result. A tick without
 evidence is the failure the ledger exists to prevent.
 
-## The goal and the task list
+## The goal and the task list belong to the host
 
-| Artifact | Lifetime | Answers |
-| --- | --- | --- |
-| `create_goal` / `update_goal` | this session's continuation rounds | should this keep running without the person? |
-| `todo_write` | this session, display only | what is happening now, that they can see? |
-| the ledger's `## Plan` | the repository | what is left, and what proves each item? |
+Both are DSH services, not something this loop implements. The plugin's share is three steps, all of
+them already done before you read this: it opens the goal when the protocol installs (objective =
+your task, cap = `goalRounds`), it re-points that goal when a second `/sonata-caption` arrives, and
+it derives the todo list from `## Plan` whenever the plan changes. What is left is the part only a
+run can know:
 
-**The goal.** Open it after the plan is approved, from the shape of the work rather than from the
-person's wording: three or more items, or criteria no single iteration can prove, is a run that
-needs more than one turn. A one-turn task gets no goal. The objective is the approved sentence
-plus the criteria plus where the ledger is; a resumed run reads the ledger, not your memory of why
-the goal exists. Updating is not symmetric — `update_goal` needs `goal_id` and `revision`, so call
-`get_goal` first; a remembered `revision` conflicts.
+- **Close it on the criteria, not on the mood.** `update_goal complete` when every criterion holds
+  and the plan has no open items. A goal left armed keeps resuming the session, so an unfinished
+  goal is a decision to state in the ledger, not one to leave hanging. `get_goal` first —
+  `update_goal` needs the current `revision`, and a remembered one conflicts.
+- **Never pause or resume your own goal.** Those need a direct request from the person; a run that
+  pauses itself has quit without saying so. A disarmed goal on resume means they asked you to
+  continue: `update_goal resume`, then read the ledger.
+- **`blocked` needs a `blocked_reason`** naming the concrete condition, and the service rejects it
+  until that condition has persisted for three goal rounds. Being unsure is not blocked.
+- **Apply the pushed list; do not compose one.** No push yet means the plan has not changed — keep
+  working from the ledger. When a list you wrote earlier disagrees with the push, the ledger won
+  and the push names the drift.
 
-- `complete` — no open items and every criterion holds. Not "it feels done".
-- `blocked` — needs a `blocked_reason` naming the concrete condition, and is rejected until that
-  condition has persisted for three goal rounds. Being unsure is not blocked.
-- `pause` / `resume` / `edit` need a direct request from the person. A run that pauses its own goal
-  has quit without saying so.
-
-**The task list.** The list is not yours to maintain from memory. Each time the plan changes — a
-tick, a split, a drop, a dispatch — the plugin derives the whole list from `## Plan` and pushes it
-into the round with the delta it saw; you apply it as given. `todo_write` replaces the list rather
-than appending, so an applied list is always the current plan and never an accumulation. When a list
-you wrote earlier and the pushed one disagree, the ledger won, and the push says so by name.
-
-The reason is the alternative: a list rewritten from memory drifts on the second iteration, and the
-drift is invisible — you would be working toward a plan nobody approved while the file says
-otherwise. The round number belongs to the goal, the item count belongs to the plan, and both are
-read from the same file, which is what keeps the two from telling different stories.
-
-Neither tool exists in every host: a spawned child may have no goal tools, an older host may have
-neither. Say so in the entry and run on the ledger alone.
+Phases, rounds, revision checks and their refusals are the host's own (`ctx.goals`, plus the `goal`
+topic in the host docs); nothing here restates them. Neither tool exists in every host — a spawned
+child may have no goal tools, an older host may have neither — and then the entry says so and the
+run continues on the ledger alone.
 
 ## Continuing a long run
 
@@ -163,13 +154,8 @@ not done because the remaining work is invisible.
 
 Twelve cross-cutting rules — prove it works, subtract first, root cause, boundary, attack the
 premise — are in `../../../shared/principles.md`. One page; worth reading when a step is not paying.
-## One goal per session — and it points at the latest run
+## One goal per session, pointed at the latest run
 
-The service refuses a second goal while one is unfinished, so a second `/sonata-caption` in the same
-session **re-points** the existing goal at the new task (objective and round cap edited, same goal
-id). Two consequences worth knowing:
-
-- `get_goal` before stage 2 is not optional: the objective you see is the current one, and it may
-  have changed since you last read it.
-- The previous run's ledger is still authoritative for that run. A re-pointed goal does not merge
-  the two tasks; if the old plan is unfinished, either finish it or say you are dropping it.
+The service refuses a second goal while one is unfinished, so the plugin re-points the existing one
+instead of opening a new one. That does not merge two tasks: the previous ledger is still
+authoritative for the previous run, so either finish it or say you are dropping it.
