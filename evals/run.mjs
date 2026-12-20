@@ -23,6 +23,7 @@ import { sessionKey } from '../src/identity.js'
 import { runIsolatedAgent } from '../src/runtime.js'
 import { resolveDesignInput, tierBrief } from '../src/product.js'
 import { listLedgers, parseDispatch, parseLedger, resolveLedger, runPhase, splitCaptionInput } from '../src/caption.js'
+import { ensureCaptionSync, planDigest, roundMessage, todosDigest, todosFromPlan } from '../src/caption-sync.js'
 import { appendGateRun, gateCommandOf, parseGateRuns, splitCommand, summarizeGate } from '../src/gate.js'
 import { classify, parseHunks, parseNameStatus } from '../src/merge.js'
 import { SURFACE } from '../index.js'
@@ -1282,6 +1283,101 @@ test('caption: a ledger head parses even with a BOM, and its steps are counted',
   assertEqual(ledger.done, 1, 'done count')
   assertEqual(ledger.unverified, 1, 'unverified count')
   assert(ledger.closed, 'the closing entry is seen')
+})
+
+test('caption: the todo list is the plan, not a second list', () => {
+  const ledger = parseLedger([
+    '# Caption: x',
+    '',
+    '## Plan',
+    '- [x] 1. One — gate: a',
+    '- [ ] 2. Two — gate: b | deps: 1',
+    '- [~] 3. Three — blocked: needs a key',
+    '- [-] 4. Dropped',
+    '- [ ] 5. Five | owner: child-a',
+  ].join('\n'))
+  const todos = todosFromPlan(ledger)
+  // Dropped is a decision, not progress: a completed row nobody did is the small lie a status
+  // list must not tell, so it is omitted instead of ticked.
+  assertEqual(todos.length, 4, 'the dropped item is not in the list')
+  assertEqual(todos[0].status, 'completed', 'done stays done')
+  assertEqual(todos[1].status, 'pending', 'open is pending')
+  assert(todos[1].content.includes('after 1'), 'a dependency is spelled out in the item')
+  assert(todos[2].content.includes('blocked'), 'a blocked item says so in its own words')
+  assert(todos[3].content.includes('owner child-a'), 'a dispatched item names its child')
+  assert(!todos[1].content.includes('deps:'), 'the ledger plumbing does not leak into the list')
+  assertEqual(todosFromPlan(parseLedger('# Caption: y')).length, 0, 'a ledger without a plan projects nothing')
+})
+test('caption: the round message carries the list and says what changed', () => {
+  const t = (key) => translate('en', key)
+  const ledger = parseLedger(['# Caption: x', '', '## Plan', '- [ ] 1. One', '- [ ] 2. Two'].join('\n'))
+  const before = planDigest(ledger)
+  const goal = { phase: 'active', roundsStarted: 3, maxGoalRounds: 8 }
+  const first = roundMessage({ ledger, goal, before: '', lastTodo: '', t })
+  assert(first.includes('round 3/8'), 'the round is the goal\'s, not the plan\'s')
+  assert(first.includes('first list derived from the ledger'), 'it says what changed')
+  assert(first.includes('"todos"'), 'the list itself is in the message')
+
+  const ticked = parseLedger(['# Caption: x', '', '## Plan', '- [x] 1. One', '- [ ] 2. Two'].join('\n'))
+  const second = roundMessage({ ledger: ticked, goal, before, lastTodo: '', t })
+  assert(second.includes('item 1: open → done'), 'a tick is reported as the delta')
+  assert(!second.includes('first list'), 'the second round is not a first round')
+
+  // Drift is named, not implied: a list the model wrote earlier is compared with what the ledger
+  // says now, so "update it" becomes "here is the difference".
+  const stale = roundMessage({ ledger: ticked, goal, before, lastTodo: todosDigest(todosFromPlan(ledger)), t })
+  assert(stale.includes('does not match the ledger'), 'a stale list is called stale')
+  const inSync = roundMessage({ ledger: ticked, goal, before, lastTodo: todosDigest(todosFromPlan(ticked)), t })
+  assert(inSync.includes('matches this one'), 'an already-correct list is not accused of drift')
+  assertEqual(planDigest(parseLedger('# Caption: y')), '', 'a ledger with no plan has no digest')
+  assert(planDigest(ticked) !== before, 'a status change changes the digest')
+  const owned = parseLedger(['# Caption: x', '', '## Plan', '- [ ] 1. One | owner: c'].join('\n'))
+  assert(planDigest(owned) !== planDigest(parseLedger(['# Caption: x', '', '## Plan', '- [ ] 1. One'].join('\n'))),
+    'a dispatch changes the digest without a tick')
+})
+await testAsync('caption: the sync pushes once per plan state, on this agent only', async () => {
+  const directory = join(ROOT, 'tmp', 'sync-test')
+  mkdirSync(directory, { recursive: true })
+  const ledger = join(directory, '01-sync.md')
+  const write = (items) => writeFileSync(ledger, ['# Caption: sync', '', '## Plan', ...items].join('\n'), 'utf8')
+  write(['- [ ] 1. One', '- [ ] 2. Two'])
+  try {
+    assertEqual(ensureCaptionSync({}, { directory, t: (key) => translate('en', key) }).installed, false,
+      'an agent without a context cannot be synced, and saying so is not a throw')
+    const handlers = { 'agent/pre-step': [], 'tools/result': [] }
+    const agent = { id: 'sync', ctx: { on(event, handler) { handlers[event].push(handler); return () => {} } } }
+    const result = ensureCaptionSync(agent, { directory, t: (key) => translate('en', key) })
+    assertEqual(result.installed, true, 'the listener is installed on the agent context')
+    assertEqual(handlers['agent/pre-step'].length, 1, 'one pre-step listener')
+    assertEqual(handlers['tools/result'].length, 1, 'one result listener, to see the list the model wrote')
+    const step = () => handlers['agent/pre-step'][0]({}, async () => ({ kind: 'proceed', messages: [] }))
+
+    const first = await step()
+    assertEqual(first.messages.length, 1, 'the first plan state is pushed once')
+    assert(first.messages[0].content[0].text.includes('"todos"'), 'the pushed message carries the list')
+    assertEqual((await step()).messages.length, 0, 'an unchanged plan is not pushed again')
+
+    write(['- [x] 1. One', '- [ ] 2. Two'])
+    const third = await step()
+    assertEqual(third.messages.length, 1, 'a tick produces exactly one new push')
+    assert(third.messages[0].content[0].text.includes('item 1: open → done'), 'and it names the delta')
+
+    handlers['tools/result'][0]({ name: 'todo_write', arguments: { todos: [{ content: 'x', status: 'pending' }] } }, { isError: false })
+    write(['- [x] 1. One', '- [x] 2. Two'])
+    const fourth = await step()
+    assert(fourth.messages[0].content[0].text.includes('does not match the ledger'),
+      'the list the model wrote is compared with the ledger')
+    handlers['tools/result'][0]({ name: 'todo_write', arguments: { todos: [{ content: 'pending' }] } }, { isError: true })
+    write(['- [x] 1. One', '- [x] 2. Two', '- [ ] 3. Three'])
+    const fifth = await step()
+    assert(!fifth.messages[0].content[0].text.includes('matches this one'),
+      'a failed call is not remembered as a list')
+    assertEqual(ensureCaptionSync(agent, { directory, t: (key) => translate('en', key) }).installed, true,
+      'a second caption run reuses the install instead of stacking a second listener')
+    assertEqual(handlers['agent/pre-step'].length, 1, 'still one listener')
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })
 
 test('caption: the plan block counts open, done, blocked and dropped items', () => {

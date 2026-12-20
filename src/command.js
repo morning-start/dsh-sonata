@@ -150,6 +150,11 @@ export class SessionCommand {
     // the next load. Build it the same way every other delivery does.
     await agent.steer(userMessage(text))
 
+    // The loop's list is derived from the ledger from now on, not from what the model remembers
+    // writing in round 1. Installed after the message so the first steered task is already there
+    // when the sync fires on a later step.
+    const sync = spec.installSync ? this.host.captionSync?.(agent) : undefined
+
     // Everything below is bookkeeping that the *person* can see fail. A throw after the message
     // was steered settles the command as an error, so the host renders the exception text and the
     // receipt — including the part that says a goal was opened — never appears. Nothing in here is
@@ -182,10 +187,11 @@ export class SessionCommand {
     const skills = mount?.mounted.length
       ? t('cmd.skillsMounted').replace('{names}', mount.mounted.join(', '))
       : ''
+    const syncing = sync?.installed ? t('cmd.syncOn') : ''
     return {
       kind: 'success',
       text: (installed ? spec.receipt(rawInput, t, true, agent) : spec.receipt(rawInput, t, false, agent))
-        + carrier + goal + skills,
+        + carrier + goal + skills + syncing,
     }
   }
 

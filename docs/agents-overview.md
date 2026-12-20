@@ -17,7 +17,7 @@
 | `merge` | 这次合并哪几处必须人定 | `task`，只读 | 六段固定顺序：Baseline / Intent / Shared files（含 verdict）/ Disjoint / Not a git problem / Sequence | read grep glob bash | **无** | 否 |
 | `ask` | 主线忙着时旁路问一句 | `task`，永远隔离 | 纯 Markdown，无信封；证据以 `path:line` 贴在支撑处；末尾一行说没查到什么 | read grep glob | **无** | 否 |
 | `spec` | 把已决定的需求写成可验收的改动 | `inject` | `docs/spec/changes/<id>/` 四份文件（proposal / delta / design / tasks）；回复四行 | read grep glob write | `docs/spec/**` | 否 |
-| `caption` | 复杂任务：跨轮、要验证、要台账 | `inject` | 六段过程 + `docs/caption/<slug>.md`（Head / Plan / Entries），`todo_write` 与之同步 | read grep glob bash write subagent wait_agent todo_write | 整个工作区 | **是**（每波 ≤ 3） |
+| `caption` | 复杂任务：跨轮、要验证、要台账 | `inject` | 六段过程 + `docs/caption/<slug>.md`（Head / Plan / Entries）；`todo_write` 每轮由 Plan 重算后推给会话 | read grep glob bash write subagent wait_agent todo_write | 整个工作区 | **是**（每波 ≤ 3） |
 | `product` | 场景驱动：把"缺什么"压成批次方案 | `inject` | 会话里六段 + `docs/design/` 固定编号文档；末行 **the plan is ready, approve it or change it.** | read grep glob write | `docs/design/**` | 否 |
 | `correct` | 把一类重复错误变成不可能再犯 | `inject` | 四段：Classes found / Fixed / Left open / Rule table；追加写入 `docs/correct/rules.md` | read grep glob bash write | 工作区 + `docs/correct/**` | 否 |
 | `pua` | 给当前会话装纪律 | `inject` | 无产物；唯一效果是下一步的行动质量 | 无 | 无 | 否 |
@@ -84,7 +84,20 @@ spec ──→ product（高度不同，明确不让位）
 
 其余角色 `skills: []`。**空不是缺陷**：`merge` 的 git 命令已经在 `references/method.md`，`scrub` 的 grep 家族已经在 `references/patterns.md`——再包一层技能只是同一份材料换个入口。
 
-### 3. 顺手修掉的两处
+### 3. 台账 → 清单：每一轮重算一次，并且和 goal 对上
+
+原来的写法是"`todo_write` 镜像台账，每轮重写"。问题在"谁重写"：靠模型记忆，第 2 轮就会退回第 1 轮的形状，而且退错了看不出来——台账已经 tick 了三项，清单还停在原地。goal 又只按轮次续跑，不看清单，于是两边各讲各的。
+
+现在由插件算：
+
+- 台账 `## Plan` 一变（tick、拆分、丢弃、派工都算变），下一个 `agent/pre-step` 就把**整份清单**连同"这次变了什么"推进会话；计划没变就不推，避免每步重复一条而让人学会忽略它。
+- 推送的不只是列表，还有 **goal 那一行**（`active · 第 3/8 轮`）和计划计数（完成 / 可开工 / 已派出 / 阻塞）——轮次来自 goal，条数来自 Plan，同一份文件里的两件事，所以不会再互相矛盾。
+- 插件还听 `tools/result`，记住模型上一次 `todo_write` 的入参：和台账不一致就明说"你上次写的与台账不一致，用这份覆盖"，一致就说"一致，但仍整体覆盖一次让这一轮落地"。失败的工具调用不会被记成清单。
+- 丢弃项（`[-]`）**不进清单**：它是决定，不是进度；把没人做的条目打成完成，是状态列表最不该撒的谎。
+
+模型仍然做那次 `todo_write` 调用——插件不替它写工具调用（那会在会话里留下一条模型没发过的 tool_call）。插件负责的是"这一轮该有的清单是什么、和上一轮比差在哪"。
+
+### 4. 顺手修掉的两处
 
 - `agents/product` 的 `SURFACE.skills` 曾声明 `ui-design`——那是宿主的用户级技能，本仓库不发布它，所以挂载必然落空。已改为 `[]`，并让"设计类技能"留在 persona 的建议里。
 - `agents/review/references/evidence.md` 的 `/sonata-interrogate` 改成 `/sonata-caption` 派三个专家，并说明"攻击者立场"由本角色给，树由循环给。
@@ -105,5 +118,7 @@ spec ──→ product（高度不同，明确不让位）
 | 技能位置在扫描根之外、声明与目录一致 | `node evals/run.mjs`（186 项全绿） |
 | 挂载是"一次运行一份、可替换、无服务时回退" | 同上，`mountRoleSkills` 的三条断言 |
 | `agent.ctx.skills.register` 真的落在该 agent 的 scope 里 | **未在真宿主上跑探针**。依据是 `@deepseek-ai/dsh-skill` 源码（`register` 用 `scopeOf(this.ctx)` 选层；每个 agent 有自己的 minted scope）与 `dsh-tool-skill` 的 `lookupFor`（`scope: agent`）。挂载失败会被 `try/catch` 兜住并退回"给路径"，所以最坏情况是少一个技能，不是命令报错 |
+| 每轮清单由 `## Plan` 重算，只在计划变化时推一次，且能说出模型上次写的与台账不一致 | `evals/run.mjs` 三条测试：投影规则、round message 内容、监听器只在本 agent 上按状态变化推一次 |
+| 推消息这条通道是宿主认可的 | 与宿主自己的技能目录同一个事件与同一个形状：`dsh-tool-skill` 也是在 `agent/pre-step` 里把目录消息追加进 `decision.messages`。差别只是它推技能目录，本插件推这一轮的清单 |
 
 把最后一行补成硬证据的办法写在 `docs/caption/verified-caption-session.md`：同一个探针行，在 `ctx.commands.execute` 之后多读一次 `ctx.skills.list({ scope: agent })`，看 `runtime-probe` 是否只在跑过 `/sonata-audit` 的会话里出现。

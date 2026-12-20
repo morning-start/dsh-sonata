@@ -47,7 +47,7 @@ Two kinds of substitution follow from that shape, and they are not interchangeab
 | Caption ledger | `docs/caption/*.md` | 鈥?(no cross-session plan store) | N 路 ours |
 | Caption plan 鈫?next item | `deps` / `owner` fields | `todo_write` (no deps) | T 路 ours computes, todo mirrors |
 | Caption continuation | six stages | `create_goal` / `update_goal` | T 路 official |
-| Caption progress | ledger head | `todo_write` | T 路 official |
+| Caption progress | ledger head | `todo_write` | T 路 official; since 1.2.0 the plugin derives the list per round and pushes it at `agent/pre-step` |
 | Caption dispatch | waves | `subagent` / `wait_agent` / `list_agents` / `send_message` | T 路 official |
 | Caption large fan-out | wave cap | `workflow` | T 路 official, with its bar |
 | Caption unattended | 鈥?| `schedule_create` | T 路 official; person-owned because delivery 鈮?execution |

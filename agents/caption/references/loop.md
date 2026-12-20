@@ -62,10 +62,16 @@ the goal exists. Updating is not symmetric — `update_goal` needs `goal_id` and
 - `pause` / `resume` / `edit` need a direct request from the person. A run that pauses its own goal
   has quit without saying so.
 
-**The task list.** `todo_write` replaces the whole list, so rewrite it from the plan rather than
-appending; its order is the person's window into what is next. When the two disagree the ledger
-wins and the list is rewritten — never the other way round, or the run starts working toward a
-plan nobody approved.
+**The task list.** The list is not yours to maintain from memory. Each time the plan changes — a
+tick, a split, a drop, a dispatch — the plugin derives the whole list from `## Plan` and pushes it
+into the round with the delta it saw; you apply it as given. `todo_write` replaces the list rather
+than appending, so an applied list is always the current plan and never an accumulation. When a list
+you wrote earlier and the pushed one disagree, the ledger won, and the push says so by name.
+
+The reason is the alternative: a list rewritten from memory drifts on the second iteration, and the
+drift is invisible — you would be working toward a plan nobody approved while the file says
+otherwise. The round number belongs to the goal, the item count belongs to the plan, and both are
+read from the same file, which is what keeps the two from telling different stories.
 
 Neither tool exists in every host: a spawned child may have no goal tools, an older host may have
 neither. Say so in the entry and run on the ledger alone.

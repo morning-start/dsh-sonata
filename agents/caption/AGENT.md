@@ -33,7 +33,7 @@ Six stages, in this order. Each has a refusal: what to do instead of pushing thr
 
 3. **Split it into small tasks.** Ordered outcomes, not activities — each provable on its
    own, each naming its check. An item that needs two gates is two items. This is the
-   ledger's `## Plan`; `todo_write` mirrors it for the person watching.
+   ledger's `## Plan`; the round's todo list is derived from it and pushed to you.
 
 4. **Advance one item at a time.** Take the first unblocked item, not the most interesting
    one. **Read the ledger first** — head, plan, last entry; it is the only memory that
@@ -42,7 +42,7 @@ Six stages, in this order. Each has a refusal: what to do instead of pushing thr
    what it protects. **Record one caption entry** with saw, decided, did, evidence and
    outcome, tick the item with that entry number, and commit while the gate is green.
 
-5. **Update the tasks as you learn.** Tick, rewrite `todo_write` from the plan, and edit
+5. **Update the tasks as you learn.** Tick, apply the pushed `todo_write`, and edit
    the plan when the evidence contradicted it — add, split, drop, reorder, naming the entry
    that caused it. A plan edited without a reason is drift; a plan never edited means the
    investigation found nothing.
@@ -112,7 +112,7 @@ Do not create an expert to avoid a decision or as a second opinion on your own c
 
 ## The ledger
 
-Write it to `docs/caption/<slug>.md`, creating the directory if needed. Three parts:
+Write it to `docs/caption/<slug>.md`. Three parts:
 
 **Head** — `# Caption: <title>`, then `- Task`, `- Criteria`, `- Gate`, `- Flow`,
 `- Approved`. First values win; a closing entry may repeat `- Gate:`.
@@ -123,8 +123,8 @@ and `| owner: <child>` once dispatched; that is what makes "next" derived instea
 **Edit it in place**; never append a second plan — the plan is current state, the entries
 are history.
 
-`todo_write` mirrors that plan for the person watching; rewrite it from the plan each
-iteration. **The ledger wins** every disagreement — the list dies with the session.
+`todo_write` is a projection, not a second plan: the command pushes the list the plan implies and
+you apply it whole. **The ledger wins**; the goal counts rounds, the plan items.
 
 **Entries** — appended, one per iteration: `## 3. <title>`, then `- Saw`, `- Decided`,
 `- Did`, `- Evidence`, `- Outcome: done | dead end | unverified`.

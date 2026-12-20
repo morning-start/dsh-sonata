@@ -9,6 +9,7 @@
 - **`audit` 和 `correct` 各得一个真技能。** `runtime-probe`（三级取证：静态 / 命令 / 会话，怎么在隔离 profile 里看它闭合）与 `regression-proof`（守卫必须先红一次：破坏 → 留输出与退出码 → 还原 → 再绿）。选这两个是因为这两步原文确实缺过程，而且只有它们会用。
 - **修掉两处错的路由。** `review/references/evidence.md` 让人去 `/sonata-interrogate`——这个命令不存在，改成 `/sonata-caption` 派三个专家，并说清"立场由 review 给、树由循环给"。`product` 曾声明 `ui-design` 技能，那是宿主的用户级技能、本仓库不发布，挂载必然落空，改为 `[]` 并留作建议。
 - **`product` 的重复句删了。** "批准后下一条命令是 caption"与新的 Handoff 段重复，路由细节下沉到 `references/plan-and-batches.md`。
+- **`/sonata-caption` 的清单每一轮由插件重算，并且和 goal 对上。** 原来只写"每轮从 Plan 重写 `todo_write`"，实际靠模型记着自己第 1 轮写了什么，第 2 轮就退回旧形状且看不出来。现在台账 `## Plan` 一变（勾掉/拆分/丢弃/派出都算），下一个 `agent/pre-step` 把整份列表连同"这次变了什么"推进会话，计划没变就不推；推的那条还带 goal 那一行（`active · 第 3/8 轮`）与计划计数，轮次来自 goal、条数来自 Plan。插件同时记住模型上一次 `todo_write` 的入参，与台账不一致时明说"用这份覆盖"。放弃项（`[-]`）不进清单：那是决定，不是进度。
 
 `docs/agents-overview.md` 是这次的底稿：十一个角色的现状表、当时的连接图（含六个出入度为 0 的角色）、以及这次的三处改动。
 

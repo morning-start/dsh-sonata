@@ -12,9 +12,10 @@ import { archiveAll, archiveChange, checkChange } from './src/spec-check.js'
 import { describeSurface } from './src/surface.js'
 import { buildPua, flavorList, resolveFlavor } from './src/pua.js'
 import { buildDesignText, resolveDesignInput } from './src/product.js'
+import { ensureCaptionSync } from './src/caption-sync.js'
 import { listLedgers, parseLedger, resolveLedger, runPhase, splitCaptionInput } from './src/caption.js'
 import { appendGateRun, gateCommandOf, parseGateRuns, runGate, summarizeGate } from './src/gate.js'
-import { failureMessage, reportMessage } from './src/delivery.js'
+import { failureMessage, reportMessage, userMessage } from './src/delivery.js'
 import { runIsolatedAgent } from './src/runtime.js'
 import { SessionCommand } from './src/command.js'
 
@@ -235,6 +236,24 @@ export function apply(ctx, config = {}) {
     running,
     runTimeoutMs: minutesToMs(config.runTimeoutMinutes, 30, 'error.runTimeout'),
     planMaxAgeMs: minutesToMs(config.planMaxAgeMinutes, 60, 'error.planMaxAge'),
+    /**
+     * The caption loop's round sync: each time the plan changes, the session gets the todo list the
+     * ledger now implies. Registered once per agent, on that agent's own context, so it dies with
+     * the session instead of following the plugin around.
+     */
+    captionSync(agent) {
+      try {
+        const directory = ledgerDirectory(agent?.session?.header?.cwd)
+        const locale = localeNow()
+        return ensureCaptionSync(agent, {
+          directory,
+          goals: typeof ctx.get === 'function' ? ctx.get('goals') : undefined,
+          t: (key) => translate(locale, key),
+        })
+      } catch {
+        return { installed: false }
+      }
+    },
     /**
      * `ctx.goals` opened rather than required. The goal *tool* refuses a call that did not
      * come from a human turn (`hasDirectHumanInput`), and a plugin-delivered message carries
@@ -496,6 +515,8 @@ export function apply(ctx, config = {}) {
       descriptionKey: 'cmd.caption',
       hintKey: 'hint.caption',
       persona: personas.caption,
+      // The plan lives in the ledger; this makes the todo list its projection each round.
+      installSync: true,
       // The two decisions a caption run makes about itself go into a system section as well as
       // the steered message: a long session compacts the message away, and losing these two
       // rules looks exactly like "it never opens a goal and never splits the work".
