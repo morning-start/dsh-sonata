@@ -49,10 +49,11 @@ your task, cap = `goalRounds`), it re-points that goal when a second `/sonata-ca
 it derives the todo list from `## Plan` whenever the plan changes. What is left is the part only a
 run can know:
 
-- **Close it on the criteria, not on the mood.** `update_goal complete` when every criterion holds
-  and the plan has no open items. A goal left armed keeps resuming the session, so an unfinished
-  goal is a decision to state in the ledger, not one to leave hanging. `get_goal` first —
-  `update_goal` needs the current `revision`, and a remembered one conflicts.
+- **Close it on the criteria, not on the mood.** Write `## Close` when every criterion holds and the
+  plan has no open items; the command closes the goal on that evidence, because your own turn has no
+  `update_goal` authority (a goal round does, if you ever want to close early). A goal left armed
+  keeps resuming the session, so an unfinished run belongs in the ledger as unverified, not behind a
+  close that says otherwise. `get_goal` first — `update_goal` needs the current `revision`.
 - **Never pause or resume your own goal.** Those need a direct request from the person; a run that
   pauses itself has quit without saying so. A disarmed goal on resume means they asked you to
   continue: `update_goal resume`, then read the ledger.

@@ -124,6 +124,38 @@ export function roundMessage({ ledger, goal, before, lastTodo, t }) {
 const STATE = new WeakMap()
 
 /**
+ * Close the goal when the run's own artifact says the run is over.
+ *
+ * The model cannot do this in the turn this plugin opened: `update_goal` accepts a direct-human
+ * turn or the exact goal round, and a plugin-delivered message carries this plugin's own source, so
+ * neither applies on the first turn. Leaving it to a later round would keep an armed goal resuming
+ * the session after the work is done — the exact failure the protocol warns about. So the plugin
+ * does what the human-facing `/goal` command does: it calls the service. `## Close` in the ledger is
+ * the evidence, and a goal that is already complete is left alone.
+ */
+export function closeGoalIfClosed({ agent, goals, ledger, state }) {
+  if (!ledger?.closed || !ledger.slug) return false
+  if (state.closedFor === ledger.slug) return false
+  // Only the run this session has been following: an older closed ledger in the same directory must
+  // not close a goal that was opened for a newer one.
+  if (state.slug !== ledger.slug) return false
+  const goal = goals?.get?.(agent)
+  if (!goal || goal.phase === 'complete') {
+    state.closedFor = ledger.slug
+    return false
+  }
+  if (typeof goals.complete !== 'function') return false
+  try {
+    goals.complete(agent, { id: goal.id, revision: goal.revision })
+    state.closedFor = ledger.slug
+    return true
+  } catch {
+    // A stale revision or a goal mutated under us: the next step reads again and retries.
+    return false
+  }
+}
+
+/**
  * Keep this session's todo list equal to its ledger, once per round.
  *
  * The listener is registered on the agent's own context, so it sees that agent's steps and nothing
@@ -137,7 +169,7 @@ export function ensureCaptionSync(agent, options) {
   const existing = STATE.get(agent)
   if (existing) return { installed: true, state: existing }
 
-  const state = { digest: '', lastTodo: '', rounds: 0 }
+  const state = { digest: '', lastTodo: '', rounds: 0, slug: '', closedFor: '' }
   STATE.set(agent, state)
 
   agent.ctx.on('agent/pre-step', async (payload, next) => {
@@ -146,6 +178,7 @@ export function ensureCaptionSync(agent, options) {
     try {
       const [ledger] = listLedgers(directory)
       if (!ledger) return decision
+      closeGoalIfClosed({ agent, goals, ledger, state })
       const digest = planDigest(ledger)
       // A run that has not written its plan yet has nothing to project, and an unchanged plan is
       // the same list the round already has — repeating it every step is how a reminder gets muted.
@@ -158,6 +191,7 @@ export function ensureCaptionSync(agent, options) {
         t,
       })
       state.digest = digest
+      state.slug = ledger.slug
       state.rounds += 1
       return { ...decision, messages: [...decision.messages, userMessage(text)] }
     } catch {

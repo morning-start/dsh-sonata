@@ -10,7 +10,7 @@
 
 | 能力 | 官方实现 | 插件负责什么 | 插件不做什么 |
 | --- | --- | --- | --- |
-| 目标 / 续轮 | `ctx.goals`（`get` / `create` / `edit` / `resume` / `complete`）+ `goal` 工具 | 装协议时开目标（objective = 用户那句、`goalRounds` 默认 8）；同会话第二次改为**改写**现有目标；把新 revision 喂给下一次调用 | 不复述阶段机、轮次预算、revision 校验、`blocked` 的三轮门槛——那些是服务的规则，文档里只留一行"读它的文档" |
+| 目标 / 续轮 | 服务 `ctx.goals`（`get` / `create` / `edit` / `resume` / `complete`）+ 工具 `dsh-tool-goal` + 续轮驱动 | 装协议时开目标（objective = 用户那句、`goalRounds` 默认 8）；同会话第二次**改写**现有目标；台账写出 `## Close` 时**自己关掉**；把新 revision 喂给下一次调用 | 不复述阶段机、轮次预算、revision 校验、`blocked` 的三轮门槛——那些是服务的规则，文档里只留一行"读它的文档" |
 | 任务清单 | `todo_write` 工具 | 台账 `## Plan` 一变，就在下一个 `agent/pre-step` 把整份列表连同 delta 推进会话；记住模型上次的入参以指出走样 | 不代替模型发工具调用（那会在会话日志里留一条模型没发过的 `tool-call`），不维护第二份列表 |
 | 子代理 | `ctx.subagents.startActivation` + `subagent` 工具 | 用 `agent/created` 给子 agent 附加 persona，用 `ctx.tools.restrict` 收窄工具面，跑完取回文本 | 不排队、不重试、不做上下文继承——`inheritsParentContext` 为 true 的 provider 直接拒绝 |
 | 技能 | `ctx.skills`（分层 registry）+ `skill` 工具 | 角色技能放 `agents/<role>/skills/`，命令运行时注册进该次运行的 agent scope，换角色即卸载 | 不把角色技能放进被扫描的技能根，也不改宿主的目录内容 |
@@ -34,12 +34,23 @@
 
 反例（不算补维度，是重复）：自己在会话里维护一份运行状态机、自己做上下文裁剪、自己实现审批。这些宿主都有，重写只会多一份真值。
 
+## 目标（goal）的三层权限——别把它们混成一句
+
+| 层 | 谁能改 | 依据 |
+| --- | --- | --- |
+| 服务 `ctx.goals` | 任何拿到这个 service 的调用者，**人类和 agent 一样** | `dsh-goal` README：*users and agents can create, edit, pause, resume, complete, block, or clear it* |
+| 工具 `create_goal` / `update_goal` | `create` / `edit` / `pause` / `resume` 要求**直接人类回合**；`complete` / `blocked` 另外接受**当前 goal round** | `dsh-tool-goal` README 的 Authority rules 与 `src/authority.ts` 的 `requireDirectHuman` / `completionAuthority` |
+| `/goal` 命令 | 人类，在 UI 命令面执行，不进模型请求 | `dsh-command-goal` |
+| 本插件 | 用**服务**：开、改写、按台账 `## Close` 关闭 | 它替人办事，和 `/goal` 站在同一侧 |
+
+我们投递的消息带 `source.kind = 'morning-start-sonata'`（`src/delivery.js`），所以工具眼里的那个回合**不算人类回合**。这不是宿主禁止插件，是我们不愿意把插件写的文字冒称成用户说的话——报告转述的措辞、goal 的权限都依赖这个区分。代价是：在那种回合里 `create_goal` / `update_goal` 会被拒，于是创建和关闭都由命令通过服务完成；模型读 `get_goal`，并且**在 goal round 里可以自己收口**（那是工具明确允许的第二种权限）。
+
 ## 文档怎么写
 
 三条：
 
 1. **不复述流程**。写"这个服务有阶段和校验，读它的文档"，比抄一遍阶段名更耐用。
-2. **只写我们的决定和不显而易见的原因**。比如"为什么由插件开 goal 而不是模型"值得写（工具层只认人类回合，这是反直觉的）；"goal 有 active/paused/blocked/complete"不值得写。
+2. **只写我们的决定和不显而易见的原因**。比如"为什么由命令开 goal 而不是模型"值得写（服务对任何调用者开放，工具把变更收紧到人类回合或当前 goal round，而我们的消息带自己的 source——这是反直觉的）；"goal 有 active/paused/blocked/complete"不值得写。
 3. **能指过去就指过去**。`shared/` 与 `agents/*/references/` 之间的引用是超链接，不是复制；跨仓库指向宿主时，指到概念（`ctx.goals`、`todo_write`），不指到具体版本的实现细节。
 
 ## 这次精简落点

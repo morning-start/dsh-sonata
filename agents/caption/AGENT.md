@@ -25,10 +25,10 @@ Six stages, in this order. Each has a refusal: what to do instead of pushing thr
    your head is not a plan. If it admits two materially different readings, ask before
    writing it; that one question is worth interrupting for.
 
-2. **The goal.** The command already opened it for this run — `get_goal` before anything else, and
-   do not open a second. `update_goal complete` when the criteria are proven, **even when the work
-   turned out to be a single turn**: a goal left armed keeps resuming the session. A resumed
-   session comes back disarmed: `resume`, then read the ledger first.
+2. **The goal.** The command opened it, and closes it when the ledger's `## Close` lands — a run
+   that took one turn still ends by closing it. `get_goal` tells you where it stands; inside a goal
+   round you may also close it yourself. Never open a second one. A resumed session comes back
+   disarmed: `resume`, then read the ledger first.
 
 3. **Split it into small tasks.** Ordered outcomes, not activities — each provable on its
    own, each naming its check. An item that needs two gates is two items. This is the

@@ -255,12 +255,15 @@ export function apply(ctx, config = {}) {
       }
     },
     /**
-     * `ctx.goals` opened rather than required. The goal *tool* refuses a call that did not
-     * come from a human turn (`hasDirectHumanInput`), and a plugin-delivered message carries
-     * this plugin's own source kind — so caption can never open a goal by asking the model to.
-     * The service has no such guard, and the authority here is the person's own `/sonata-caption`
-     * keystroke: the command acts for them. Declaring `goals` in `inject` would make an older
-     * host that lacks it refuse to load the plugin, so it is read optionally.
+     * `ctx.goals` opened rather than required.
+     *
+     * Two layers, and only the second is open to us: the *service* lets any caller create, edit and
+     * complete a goal ("users and agents can create…" — `@deepseek-ai/dsh-goal`), while the *tool*
+     * narrows mutations to a direct-human turn or the exact goal round (`@deepseek-ai/dsh-tool-goal`,
+     * `authority.ts`). Our delivered messages carry this plugin's own source kind on purpose, so they
+     * are not human turns — which is why the command plays the role the human-facing `/goal` command
+     * plays, and calls the service directly. Declaring `goals` in `inject` would make an older host
+     * that lacks it refuse to load the plugin, so it is read optionally.
      */
     goals: typeof ctx.get === 'function' ? ctx.get('goals') : undefined,
     /**
@@ -526,16 +529,16 @@ export function apply(ctx, config = {}) {
         'A caption loop is installed in this session. Two decisions in it are yours, and you take',
         "them from the plan rather than from the person's wording:",
         '',
-        '- **The goal.** This command already opened one for the run (`get_goal`). Do not call',
-        '  `create_goal` for a second; close it with `update_goal complete` once the criteria are',
-        '  proven — even if the work turned out to be a single turn.',
+        '- **The goal.** This command opened one for the run and closes it itself when the ledger',
+        '  gets its `## Close` — you do not need `update_goal` for that. `get_goal` tells you where',
+        '  it stands, and inside a goal round you may close it early. Never open a second one.',
         '- **The wave.** When two or more ready items touch disjoint paths, each with its own gate',
         '  and more than a one-line edit, dispatch them together with `subagent` in one message.',
         '- **The collect.** Whatever you dispatch, collect in the same run with `wait_agent` before',
         '  you report. Ending while a child still works is reporting evidence you never received.',
-        '- **The close.** End with `update_goal complete` once the criteria hold. A goal left open',
-        '  keeps resuming the session, so close it — if a criterion cannot be proven, name it in the',
-        '  ledger instead of leaving the goal hanging.',
+        '- **The close.** Write `## Close` only when every criterion holds. It is the evidence the',
+        '  command closes the goal on, so a criterion you cannot prove belongs in the ledger as',
+        '  unverified — not behind a close that says otherwise.',
         '',
         'The ledger under `docs/caption/` is authoritative: read it before each step, tick an item',
         'only with the entry that proves it, and keep `todo_write` mirroring it.',

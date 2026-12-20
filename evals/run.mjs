@@ -23,7 +23,7 @@ import { sessionKey } from '../src/identity.js'
 import { runIsolatedAgent } from '../src/runtime.js'
 import { resolveDesignInput, tierBrief } from '../src/product.js'
 import { listLedgers, parseDispatch, parseLedger, resolveLedger, runPhase, splitCaptionInput } from '../src/caption.js'
-import { ensureCaptionSync, planDigest, roundMessage, todosDigest, todosFromPlan } from '../src/caption-sync.js'
+import { closeGoalIfClosed, ensureCaptionSync, planDigest, roundMessage, todosDigest, todosFromPlan } from '../src/caption-sync.js'
 import { appendGateRun, gateCommandOf, parseGateRuns, splitCommand, summarizeGate } from '../src/gate.js'
 import { classify, parseHunks, parseNameStatus } from '../src/merge.js'
 import { SURFACE } from '../index.js'
@@ -1134,7 +1134,7 @@ test('caption: the protocol carries the loop, not a checklist', () => {
   // plugin (it opens one per run), so what the persona must still decide is when to close it — a
   // run is one turn only after the goal is closed. A live run (iteration 14) dispatched two
   // children on the strength of the second line alone.
-  for (const marker of ['turned out to be a single turn', 'two or more ready items']) {
+  for (const marker of ['closes it when the ledger', 'two or more ready items']) {
     assert(text.includes(marker), `the autonomy trigger is missing: ${marker}`)
   }
   const loop = read('agents/caption/references/loop.md')
@@ -1385,6 +1385,42 @@ await testAsync('caption: the sync pushes once per plan state, on this agent onl
   }
 })
 
+test('caption: the goal is closed on the ledger\'s evidence, not on a call the model cannot make', () => {
+  // `update_goal` accepts a direct-human turn or the exact goal round; a plugin-delivered message
+  // is neither, so the first turn cannot complete the goal. The service has no such narrowing — it
+  // is what the human-facing `/goal` command uses — so the command closes it on `## Close`.
+  const calls = []
+  const goals = {
+    get: () => ({ id: 'g1', revision: 3, phase: 'active' }),
+    complete: (agent, ref) => calls.push(ref),
+  }
+  const closed = { slug: 'demo', closed: true }
+  const state = { slug: 'demo', closedFor: '' }
+  assertEqual(closeGoalIfClosed({ agent: 'a', goals, ledger: closed, state }), true, 'a closed ledger closes the goal')
+  assertEqual(calls.length, 1, 'once')
+  assertEqual(closeGoalIfClosed({ agent: 'a', goals, ledger: closed, state }), false, 'and only once per ledger')
+  assertEqual(calls.length, 1, 'no second call')
+  assertEqual(closeGoalIfClosed({ agent: 'a', goals, ledger: { slug: 'demo', closed: false }, state: { slug: 'demo', closedFor: '' } }),
+    false, 'an open ledger closes nothing')
+
+  const complete = { get: () => ({ id: 'g', revision: 1, phase: 'complete' }), complete: () => { throw new Error('should not') } }
+  assertEqual(closeGoalIfClosed({ agent: 'a', goals: complete, ledger: { slug: 'x', closed: true }, state: { slug: 'x', closedFor: '' } }),
+    false, 'a goal already complete is left alone')
+
+  // An older closed ledger in the same directory must not close a newer run's goal.
+  const older = { get: () => ({ id: 'g', revision: 1, phase: 'active' }), complete: () => { throw new Error('should not') } }
+  assertEqual(closeGoalIfClosed({ agent: 'a', goals: older, ledger: { slug: 'old', closed: true }, state: { slug: 'new', closedFor: '' } }),
+    false, 'only the run this session was following')
+
+  assertEqual(closeGoalIfClosed({ agent: 'a', goals: undefined, ledger: { slug: 'new', closed: true }, state: { slug: 'new', closedFor: '' } }),
+    false, 'a host without goals is left alone')
+
+  const stale = { get: () => ({ id: 'g', revision: 1, phase: 'active' }), complete: () => { throw new Error('conflict') } }
+  const retry = { slug: 'new', closedFor: '' }
+  assertEqual(closeGoalIfClosed({ agent: 'a', goals: stale, ledger: { slug: 'new', closed: true }, state: retry }), false,
+    'a failed call is not recorded as done')
+  assertEqual(retry.closedFor, '', 'so the next step tries again')
+})
 test('caption: the plan block counts open, done, blocked and dropped items', () => {
   const text = [
     '# Caption: x',
@@ -1439,7 +1475,11 @@ await testAsync('caption: the decision rules ride in a system section, not only 
   assertEqual(sections.length, 1, 'one system section is installed')
   assertEqual(sections[0].name, 'CODE_TOOLKIT_PROTOCOL', 'the section is named')
   assertEqual(sections[0].order, 7, 'it takes the section order the host reports')
-  assert(sections[0].text.includes('create_goal'), 'it carries the goal trigger')
+  // The goal's lifecycle belongs to the command (it holds the authority the tool withholds from a
+  // plugin turn), so the section names what the model owes — the closing evidence — not a create.
+  assert(sections[0].text.includes('## Close'), 'it says what closes the goal')
+  assert(sections[0].text.includes('get_goal'), 'and where the model reads it')
+  assert(!sections[0].text.includes('create_goal'), 'without asking the model to open one')
   assert(sections[0].text.includes('subagent'), 'it carries the wave trigger')
   assert(first.text.includes('系统提示'), `the receipt says which carrier it got: ${first.text}`)
 

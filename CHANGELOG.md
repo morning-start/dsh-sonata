@@ -11,6 +11,7 @@
 - **`product` 的重复句删了。** "批准后下一条命令是 caption"与新的 Handoff 段重复，路由细节下沉到 `references/plan-and-batches.md`。
 - **`/sonata-caption` 的清单每一轮由插件重算，并且和 goal 对上。** 原来只写"每轮从 Plan 重写 `todo_write`"，实际靠模型记着自己第 1 轮写了什么，第 2 轮就退回旧形状且看不出来。现在台账 `## Plan` 一变（勾掉/拆分/丢弃/派出都算），下一个 `agent/pre-step` 把整份列表连同"这次变了什么"推进会话，计划没变就不推；推的那条还带 goal 那一行（`active · 第 3/8 轮`）与计划计数，轮次来自 goal、条数来自 Plan。插件同时记住模型上一次 `todo_write` 的入参，与台账不一致时明说"用这份覆盖"。放弃项（`[-]`）不进清单：那是决定，不是进度。
 - **职责说话：宿主的流程不再抄一遍。** 新增 `docs/responsibility.md`——哪项能力调宿主、插件只管"何时触发 / 读什么状态 / 在哪划线"、三种允许自己实现的情况。据此删了两处：`caption/references/loop.md` 里复述 goal 阶段机与 revision 校验的两节（9893 → 9093 字符），以及人格里"自己 `create_goal`"的旧路径——工具层只认人类回合，写了也执行不了，和系统提示还互相矛盾。评测专用的 `src/worktree.js` 移到 `evals/`，`src/` 现在只剩运行时，npm 包也少一个文件。
+- **goal 的关闭也归命令，因为模型那一轮没有这个权限。** 读 `@deepseek-ai/dsh-tool-goal` 的 `authority.ts` 才看清：`complete` / `blocked` 接受"直接人类回合**或当前 goal round**"，而插件投递的消息带自己的 source，两者都不满足——所以"判据成立就 `update_goal complete`"在首轮是一条会被拒的指令，目标会一直武装着继续续轮。现在命令在台账出现 `## Close` 时用服务关闭（和人类面向的 `/goal` 同一个位置），并且只认"本次会话正在跟的那份台账"，一个旧的已关闭台账不会误关新目标。权限的三层区分（服务 / 工具 / 命令）写进了 `docs/responsibility.md`。
 
 `docs/agents-overview.md` 是这次的底稿：十一个角色的现状表、当时的连接图（含六个出入度为 0 的角色）、以及这次的三处改动。
 
