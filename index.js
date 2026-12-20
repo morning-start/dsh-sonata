@@ -71,6 +71,25 @@ export function apply(ctx, config = {}) {
   }
 
   const journal = new Journal(config.reportDirectory ?? Journal.defaultDirectory())
+
+  /**
+   * The session's effective working directory.
+   *
+   * `session.header.cwd` is optional and names the *original* project; the host's own projection
+   * follows a `workspace-root/change` and always resolves to one (`workingDirectory.get` never
+   * fails). Reading the header instead is how a moved session kept writing its ledger into the
+   * project it started in — the header value does not move with the session.
+   */
+  const cwdOf = (agent) => {
+    try {
+      const workingDirectory = typeof ctx.get === 'function' ? ctx.get('workingDirectory') : undefined
+      const resolved = workingDirectory?.get?.(agent?.session)
+      if (typeof resolved === 'string' && resolved) return resolved
+    } catch {
+      /* a host without that projection falls back to the header below */
+    }
+    return agent?.session?.header?.cwd
+  }
   const personas = {
     simplify: loadPersona('simplify'),
     review: loadPersona('review'),
@@ -164,7 +183,7 @@ export function apply(ctx, config = {}) {
 
   /** The ledger tail a status answer appends after an injected protocol. */
   const ledgerSummary = (agent, h, t) => {
-    const ledgers = listLedgers(h.ledgerDirectory(agent?.session?.header?.cwd))
+    const ledgers = listLedgers(h.ledgerDirectory(cwdOf(agent)))
     if (!ledgers.length) return `\n\n${t('status.noLedgers')}`
     const latest = ledgers[0]
     return `\n\n${t('status.ledgers').replace('{count}', String(ledgers.length))}\n${describeLedger(latest, t)}`
@@ -176,7 +195,7 @@ export function apply(ctx, config = {}) {
    * here, "unverified" stops being something a run can accidentally claim.
    */
   const runCaptionGate = ({ agent, t, host: h, name }) => {
-    const cwd = agent?.session?.header?.cwd
+    const cwd = cwdOf(agent)
     const ledgers = listLedgers(h.ledgerDirectory(cwd))
     const ledger = resolveLedger(name || ledgers[0]?.slug, ledgers).ledger
     const command = gateCommandOf(ledger)
@@ -243,7 +262,7 @@ export function apply(ctx, config = {}) {
      */
     captionSync(agent) {
       try {
-        const directory = ledgerDirectory(agent?.session?.header?.cwd)
+        const directory = ledgerDirectory(cwdOf(agent))
         const locale = localeNow()
         return ensureCaptionSync(agent, {
           directory,
@@ -274,6 +293,7 @@ export function apply(ctx, config = {}) {
     goalRounds: config.goalRounds === undefined ? 8 : Number(config.goalRounds),
     localeNow,
     ledgerDirectory,
+    cwdOf,
     designDirectory,
     /** One table decides what a role can touch: it masks the child, fills the prompt block and names the skills. */
     surfaceOf: (name) => SURFACE[name],
@@ -429,7 +449,7 @@ export function apply(ctx, config = {}) {
       // The change id is the model's: the person describes the need. The receipt names the tree so
       // the folder it chose can be found, and the reply has to name the id it picked.
       buildText: ({ rawInput, agent, locale, host, installed }) => {
-        const cwd = agent.session?.header?.cwd
+        const cwd = cwdOf(agent)
         const [word, id] = String(rawInput ?? '').trim().split(/\s+/)
         // `verify` is the closing half of the loop: after the code exists, does every scenario
         // still hold? It reads the delta, so it needs the id, not a need.
@@ -460,7 +480,7 @@ export function apply(ctx, config = {}) {
         })
       },
       receipt: (rawInput, t, installed, agent) => t(installed ? 'spec.reinstalled' : 'spec.installed')
-        .replace('{dir}', specDirectory(agent?.session?.header?.cwd)),
+        .replace('{dir}', specDirectory(cwdOf(agent))),
       /**
        * `archive <id>` is pure shape work: merge the delta into the base specs, then move the
        * folder. No model — a model merging a delta is a model deciding which requirement it
@@ -473,7 +493,7 @@ export function apply(ctx, config = {}) {
           // No id means bulk: every change that passes the shape check. One broken folder must not
           // block the rest — a tree with one half-written change is the normal state, and refusing
           // the batch would leave the good ones stuck forever.
-          const all = archiveAll(specDirectory(context.agent?.session?.header?.cwd))
+          const all = archiveAll(specDirectory(cwdOf(context.agent)))
           if (!all.total) return { kind: 'error', text: t('spec.nothingToArchive') }
           const lines = []
           if (all.archived.length) {
@@ -488,7 +508,7 @@ export function apply(ctx, config = {}) {
           }
           return { kind: all.archived.length ? 'success' : 'error', text: lines.join('\n\n') }
         }
-        const root = specDirectory(context.agent?.session?.header?.cwd)
+        const root = specDirectory(cwdOf(context.agent))
         const check = checkChange(root, id)
         if (!check.ok) {
           return { kind: 'error', text: t('spec.checkProblems').replace('{problems}', check.problems.join('\n- ')) }
@@ -556,7 +576,7 @@ export function apply(ctx, config = {}) {
       validate: (rawInput, t, { agent, host }) => {
         const { mode, name } = splitCaptionInput(rawInput)
         if (mode !== 'resume' && mode !== 'gate') return null
-        const ledgers = listLedgers(host.ledgerDirectory(agent?.session?.header?.cwd))
+        const ledgers = listLedgers(host.ledgerDirectory(cwdOf(agent)))
         if (!ledgers.length) return t('caption.noLedgers')
         const resolved = resolveLedger(name || (mode === 'gate' ? ledgers[0]?.slug : ''), ledgers)
         if (resolved.ledger) {
@@ -578,7 +598,7 @@ export function apply(ctx, config = {}) {
       early: (rawInput, t, { agent, host }) => {
         const { mode, name } = splitCaptionInput(rawInput)
         if (mode === 'list') {
-          const directory = host.ledgerDirectory(agent?.session?.header?.cwd)
+          const directory = host.ledgerDirectory(cwdOf(agent))
           const ledgers = listLedgers(directory)
           if (!ledgers.length) return { kind: 'success', text: t('caption.listEmpty').replace('{dir}', directory) }
           return {
@@ -595,7 +615,7 @@ export function apply(ctx, config = {}) {
         return runCaptionGate({ agent, t, host, name })
       },
       buildText: ({ rawInput, agent, locale, host, installed }) => {
-        const cwd = agent.session?.header?.cwd
+        const cwd = cwdOf(agent)
         const directory = host.ledgerDirectory(cwd)
         const { mode, name, task } = splitCaptionInput(rawInput)
         const ledger = mode === 'resume' ? resolveLedger(name, listLedgers(directory)).ledger : undefined
@@ -620,7 +640,7 @@ export function apply(ctx, config = {}) {
       },
       receipt: (rawInput, t, installed, agent) => {
         const { mode, name } = splitCaptionInput(rawInput)
-        const directory = ledgerDirectory(agent?.session?.header?.cwd)
+        const directory = ledgerDirectory(cwdOf(agent))
         if (mode === 'resume') {
           const ledger = resolveLedger(name, listLedgers(directory)).ledger
           return t('caption.resumed').replace('{path}', ledger?.path ?? directory)
@@ -636,7 +656,7 @@ export function apply(ctx, config = {}) {
       hintKey: 'hint.product',
       persona: personas.product,
       buildText: ({ rawInput, agent, locale, host, installed }) => {
-        const cwd = agent.session?.header?.cwd
+        const cwd = cwdOf(agent)
         const { tier, task } = resolveDesignInput(rawInput)
         return buildDesignText({
           tier,
@@ -650,7 +670,7 @@ export function apply(ctx, config = {}) {
         })
       },
       receipt: (rawInput, t, installed, agent) => t(installed ? 'product.reinstalled' : 'product.installed')
-        .replace('{dir}', designDirectory(agent?.session?.header?.cwd)),
+        .replace('{dir}', designDirectory(cwdOf(agent))),
     }, host),
     new SessionCommand({
       name: 'sonata-pua',
@@ -679,7 +699,7 @@ export function apply(ctx, config = {}) {
         if (!record) {
           // The artifact outlives the session: a ledger in this project is a run this project
           // had, even when this session's journal never saw it start.
-          const ledgers = listLedgers(h.ledgerDirectory(agent?.session?.header?.cwd))
+          const ledgers = listLedgers(h.ledgerDirectory(cwdOf(agent)))
           if (ledgers.length) return { kind: 'success', text: `${t('status.ledgersOnly')}${ledgerSummary(agent, h, t)}` }
           return { kind: 'success', text: t('status.none') }
         }

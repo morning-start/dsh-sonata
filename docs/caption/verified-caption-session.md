@@ -22,8 +22,8 @@
 Host 级探针行 + 一个会话：
 
 1. 探针在会话的 Agent 出现后调 `ctx.commands.list(agent)`，确认命令面里有全部 13 条 `sonata-*`；
-2. 同一个 agent 上连调两次 `ctx.commands.execute(agent, '/sonata-caption …')` —— 这是 Web UI 派发斜杠命令走的那一个入口；
-3. 两次都 `kind: success`，`commandId` 依次递增（`cmd-…-1`、`cmd-…-2`）。
+2. 同一个 agent 上连调两次 `ctx.commands.execute(agent, '/sonata-caption …', [], signal)` —— 这是 Web UI 派发斜杠命令走的那一个入口（**四个参数**：`agent`、命令行、提交的附件数组、`signal`；按两参数调会直接 TypeError）；
+3. 两次都拿到 `{ commandId, result }`，`result.kind === 'success'`（成败在 `.result` 上，`execute` 本身返回的是包了一层的结果），`commandId` 依次递增（`cmd-…-1`、`cmd-…-2`）。
 
 同一轮还顺带证明了另一件事：`agent/created` 在 0.3 上**仍然触发**（探针是挂在那个事件上拿到 agent 的）。这是插件给隔离子 agent 附加 persona 的唯一通道，所以这条证据不只是给 caption 用的。
 
@@ -36,9 +36,13 @@ Host 级探针行 + 一个会话：
 
 所以这处修复在两个版本上各有意义：0.2 上防崩溃，0.3 上防重复堆叠（插件仍然先 dispose 再注册，保证提示里只有一份规则）。
 
-## 另一条同时拿到的结论：预设内挂载不生效
+## 当时以为拿到的结论：预设内挂载"不生效"——**这条要改写**
 
-把 sonata 行追加到 `preset-standard` 末尾时，会话命令面只剩 `compact / feedback / goal / permission / plan`；Host 级挂载时 13 条全在。本插件是命令行工具箱，不属于某一个预设，所以 `dsh_plugin_check` 的 `patch-scope` 警告对本插件**不应采纳**。
+当时的观察：把 sonata 行追加到 `preset-standard` 末尾时，会话命令面只剩 `compact / feedback / goal / permission / plan`；Host 级挂载时 13 条全在。
+
+**源码不支持把它当契约结论。** 命令按调用 ctx 的 scope 落层，预设里插件的 scope 键就是那次 preset generation，而每个该预设的 agent 把自己的 scope 绑到这个 generation（`dsh-agent-preset-registry/src/index.ts:309`），`list(agent)` 沿链合并（`dsh-commands/src/index.ts:470-472`）——按源码，预设内注册的命令对该预设 agent **应当可见**。只剩下五种可能：那一行没被加载、包名/入口写错、`engines.dsh` 不满足、被 `skipping` 掉、或观察发生在另一个 profile。
+
+结论保留的部分：本插件是命令行工具箱，不属于某一个预设，`dsh_plugin_check` 的 `patch-scope` 警告**不应采纳**——这一条理由是设计取舍，与可见性无关。可见性那条：**未确认**，下次复现要先看启动输出有没有 `skipping`，再看 `ctx.commands.list(agent)` 的落层。
 
 ## 历史：为什么早先没验到
 

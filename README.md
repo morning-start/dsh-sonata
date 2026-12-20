@@ -46,7 +46,7 @@ DeepSeek Harness 的代码工具箱：**审查**、**精炼**、**隐私清理**
 | `/sonata-scrub` | 一次清理：找出并移除隐私信息 | 一次性 | 同上，报告默认脱敏 | 是，默认写 |
 | `/sonata-audit` | 一次判断：现有能力是「通」还是「看起来有」 | 一次性，只读 | 单段：五态表 + `file:line`，没有 apply 路径 | **否** |
 | `/sonata-merge` | 一次判断：这次合并到底要不要人来定，定哪几处 | 一次性，只读 | 分叉点基线 → 两侧意图 → 共享文件的 base 行号求交 → 方案；没有 apply 路径 | **否** |
-| `/sonata-ask` | 旁路：主任务跑着时问一句，不打断它 | 一次性，只读 | 独立子代理 + 工具白名单（`read`/`grep`/`glob`，无 shell），只回结论 | **否** |
+| `/sonata-ask` | 旁路：主任务跑着时问一句，不打断它 | 一次性，只读 | 独立子代理 + 工具白名单（`allow: read`/`grep`/`glob`；继承层里没有 shell 与写器），只回结论 | **否** |
 | `/sonata-spec` | 把需求写成规格改动：proposal + delta + design + tasks | **持续**，多轮问清 | 读到 `docs/spec/specs/` 的现状 → 写 `docs/spec/changes/<id>/` 四份 → 人批；delta 只三态 ADDED/MODIFIED/REMOVED | 只写 `docs/spec/` |
 | `/sonata-caption` | 复杂任务：跨轮、要验证、要台账 | **持续**，多轮多步 | 完整契约：方案 → **人批** → goal → 拆小任务 → 逐项推进 → 渐进更新 → 到完成 | 是，按方案 |
 | `/sonata-product` | 一次设计：把「缺什么」压成带证据的场景与批次 | **持续**，多轮，随人回答推进 | 四张底图 → 场景 → 排序 → 批次表 → **人批**；止于方案 | 只写 `docs/design/`，不写代码 |
@@ -68,6 +68,8 @@ DeepSeek Harness 的代码工具箱：**审查**、**精炼**、**隐私清理**
 | `/sonata-caption` | 方案 → goal → 任务清单 | 你批了之后，逐项推进 |
 
 只读的两条止于方案：`/sonata-audit` 的产物就是报告，`/sonata-product` 的产物就是方案（执行交出去）。`status` / `cancel` 没有方案。
+
+**「只读」是纪律，不是边界。** 会话内运行的角色用的是你自己的工具面，`SURFACE.writes` 只进提示，没有代码强制；真正的工具掩码只给 `sub` 派出去的孩子，而且只掩宿主继承层——孩子在自身 scope 注册的工具（computer-use、按需加载的 MCP）仍然可见。要在会话内也强制收窄，需要宿主提供按角色裁剪会话工具面的接口，目前没有。细节在 [docs/dsh-capabilities.md](docs/dsh-capabilities.md) 的 `ctx.tools` 一节。
 
 这条规则在 `AGENTS.md` 的硬约束里，也有测试守着——「方案先落盘、再动手」不是建议。
 
@@ -99,7 +101,7 @@ DeepSeek Harness 的代码工具箱：**审查**、**精炼**、**隐私清理**
 
 一条容易搞反的推论：**插件已经派出去的孩子，不能再被告知去派**。`review sub` / `simplify sub` / `scrub sub` 是 `src/runtime.js` 派的，它们的 persona 里不能出现 `subagent`，否则孩子会在刚建好的隔离里再扇出。只有跑在你自己会话里的 `/sonata-caption` 才派工。
 
-每个功能模块对着哪个宿主机制、哪些候选被否掉（以及为什么），在 [docs/tooling-map.md](docs/tooling-map.md)。
+每个功能模块对着哪个宿主机制、哪些候选被否掉（以及为什么）、每条契约的出处，只在 [docs/dsh-capabilities.md](docs/dsh-capabilities.md) 里写一遍；本文件只引用，不复述。
 
 ## 提示词不是两个文件
 
@@ -319,7 +321,7 @@ caption 里凡是能交给宿主的，都交给宿主；只有宿主没有的才
 | 派 / 收 / 看 / 纠偏 | **官方** `subagent`、`wait_agent`、`list_agents`、`send_message` | 孩子不能再派，也不能碰定时任务 |
 | 大规模编排 | **官方** `workflow` | 只在明确要求「workflow」或波次很大时用 |
 | 提问 | **官方** `ask_user_question` | 方案说不清时问那两三个问题 |
-| 无人值守 | **官方** `schedule_create` | 保证弱：不保证执行、可能重复、关掉 Host 会丢，所以由人创建并带停止条件 |
+| 无人值守 | **官方** `schedule_create` | 保证的是**入队**不是执行：任务持久化、重启后还在，但 Host 不在时不投递，错过的多次只补最近一次，收件箱里未消费的消息关闭即丢且不重发，也不保证恰好一次。所以由人创建、带停止条件，不拿它驱动 caption |
 | 计划 / 依赖 / 派工记录 | **自己的台账** | 宿主没有跨会话的计划存储，这是唯一必须自造的 |
 
 最后一行是被动选择，不是偷懒：`todo_write` 随会话消失，goal 重开就被 disarm，只有仓库里的台账能跨会话、跨机器、进 git。

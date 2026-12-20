@@ -111,7 +111,7 @@ const t = (key) => translate('en', key)
 // ---------------------------------------------------------------------------
 
 test('personas use the host tool for their job, and never dispatch what the plugin spawned', () => {
-  // The rule from docs/tooling-map.md: a tool goes into a persona when the tool's contract
+  // The rule from docs/dsh-capabilities.md: a tool goes into a persona when the tool's contract
   // matches the module's job — and a persona whose child the plugin already spawned must not
   // name `subagent`, or the child fans out from inside the isolation.
   assert(read('agents/product/AGENT.md').includes('ask_user_question'), 'design asks with the host tool')
@@ -124,7 +124,7 @@ test('personas use the host tool for their job, and never dispatch what the plug
     assert(!text.includes('`subagent_fork`'), `${role} must not tell its child to fork`)
   }
   assert(
-    read('docs/tooling-map.md').includes('Never tell a persona to spawn'),
+    read('docs/dsh-capabilities.md').includes('Never tell a persona to spawn'),
     'the rule is written down where the next change will look',
   )
 })
@@ -1319,7 +1319,7 @@ test('caption: the round message carries the list and says what changed', () => 
   const before = planDigest(ledger)
   const goal = { phase: 'active', roundsStarted: 3, maxGoalRounds: 8 }
   const first = roundMessage({ ledger, goal, before: '', lastTodo: '', t })
-  assert(first.includes('round 3/8'), 'the round is the goal\'s, not the plan\'s')
+  assert(first.includes('3/8 rounds used'), 'the round budget is the goal\'s, not the plan\'s')
   assert(first.includes('first list derived from the ledger'), 'it says what changed')
   assert(first.includes('"todos"'), 'the list itself is in the message')
 
@@ -1473,7 +1473,7 @@ await testAsync('caption: the decision rules ride in a system section, not only 
   const first = await definition.handler({ agent, rawInput: 'make the export work' })
   assertEqual(first.kind, 'success', 'the run is accepted')
   assertEqual(sections.length, 1, 'one system section is installed')
-  assertEqual(sections[0].name, 'CODE_TOOLKIT_PROTOCOL', 'the section is named')
+  assertEqual(sections[0].name, 'sonata:protocol', 'the section is named for this plugin, not for a host slot')
   assertEqual(sections[0].order, 7, 'it takes the section order the host reports')
   // The goal's lifecycle belongs to the command (it holds the authority the tool withholds from a
   // plugin turn), so the section names what the model owes — the closing evidence — not a create.
@@ -1544,17 +1544,49 @@ await testAsync('caption: the command opens the goal the model is not allowed to
   assertEqual(edited[0].ref.revision, 3, 'the edit carries the revision it expects')
   assert(second.text.includes('换成这次的'), `the receipt says the target moved: ${second.text}`)
 
-  // A paused goal is resumed first, then edited with the revision the resume returned.
+  // `edit` ignores the phase (the service allows it in every one), so retargeting comes first and
+  // waking the goal is a second mutation. The old order woke first, which made an exhausted goal
+  // fail at `resume` and keep the previous objective without saying anything.
   const resumed = []
   goals.resume = (agent, ref) => {
     resumed.push(ref)
     return { id: 'goal-1', revision: ref.revision + 1, phase: 'active' }
   }
-  goals.get = () => ({ id: 'goal-1', revision: 5, phase: 'paused' })
+  goals.get = () => ({ id: 'goal-1', revision: 5, phase: 'paused', roundsStarted: 2, maxGoalRounds: 8 })
   const thirdRun = await definition.handler({ agent, rawInput: 'make the third work' })
-  assertEqual(resumed.length, 1, 'a paused goal is resumed before the edit')
-  assertEqual(edited.at(-1).ref.revision, 6, 'the edit uses the revision resume returned')
-  assert(thirdRun.text.includes('换成这次的'), 'the receipt still reports the replacement')
+  assertEqual(edited.at(-1).ref.revision, 5, 'the edit is attempted first, with the current revision')
+  assertEqual(resumed.length, 0, 'an edit that comes back active needs no resume')
+  assert(thirdRun.text.includes('换成这次的'), 'the receipt reports the replacement')
+
+  // An edit that leaves the goal paused is woken with the revision the edit returned.
+  goals.edit = (agent, ref, request) => {
+    edited.push({ ref, request })
+    return { id: 'goal-1', revision: ref.revision + 1, phase: 'paused' }
+  }
+  const fourth = await definition.handler({ agent, rawInput: 'make the fourth work' })
+  assertEqual(resumed.length, 1, 'a still-paused goal is resumed')
+  assertEqual(resumed[0].revision, 6, 'with the revision the edit returned')
+  assert(fourth.text.includes('换成这次的'), 'the receipt reports the replacement')
+
+  // A wake that fails must say the continuation is off, not claim a goal nobody will resume.
+  goals.resume = () => {
+    throw new Error('GOAL_INVALID_TRANSITION')
+  }
+  const fifth = await definition.handler({ agent, rawInput: 'make the fifth work' })
+  assert(fifth.text.includes('没能重新武装'), `the receipt says continuation is off: ${fifth.text}`)
+
+  // An exhausted goal cannot be resumed at the cap, and retargeting it would leave a budget of
+  // zero: the session gets a fresh goal instead of a dead one.
+  const cleared = []
+  goals.clear = (agent, ref) => {
+    cleared.push(ref)
+  }
+  goals.get = () => ({ id: 'goal-1', revision: 9, phase: 'active', roundsStarted: 8, maxGoalRounds: 8 })
+  const openedBefore = created.length
+  const sixth = await definition.handler({ agent, rawInput: 'make the sixth work' })
+  assertEqual(cleared.length, 1, 'an exhausted goal is cleared')
+  assertEqual(created.length, openedBefore + 1, 'and a fresh one is opened')
+  assert(sixth.text.includes('开目标'), 'the receipt says a goal was opened')
 
   // A host without the service still works, and does not claim a goal it never opened.
   const bare = []
@@ -1588,12 +1620,11 @@ test('caption: goalRounds is validated and 0 turns the goal off', () => {
 })
 
 await testAsync('inject: a lost section disposer does not fail the command', async () => {
-  // The host throws when two sections share a name in one scope: 'prompt section
-  // "CODE_TOOLKIT_PROTOCOL" is already registered in this scope'. That is what a second run hits
-  // when its WeakMap is empty but the agent's registration is still live — a process restart
-  // recreates the plugin (and the map) while the session keeps its agent scope. The throw happened
-  // after the task was steered, so the command settled as an error: no receipt, and the person
-  // retried the same line four times before giving up.
+  // `section()` keeps the latest registration instead of throwing on this host (only `context()`
+  // throws on a duplicate name), so this case is a *defensive* path rather than today's behaviour:
+  // a second run whose WeakMap is empty while the agent's registration is still live — a process
+  // restart recreates the plugin and the map, the session keeps its agent scope — must still settle
+  // with a receipt if a host does refuse the registration, because the task was already steered.
   const store = join(ROOT, 'tmp', 'inject-lost-disposer')
   rmSync(store, { recursive: true, force: true })
   const sections = new Map()

@@ -43,7 +43,7 @@ DeepSeek Harness 插件，提供十条命令：`/sonata-review`（审查并修�
 | `evals/` | 确定性测试、评测用例、打分器、验收流程、结果记录 | 维护者、CI（**进 git，不进 npm 包**） |
 | `locale/` | 插件元数据（标题、描述） | 宿主插件面板 |
 | `.agents/skills/agent-creator/` | 本仓库自己的项目技能：创建 / 优化 / 测评角色人格 | 在本仓库工作的 agent（**不进 npm 包**） |
-| `docs/tooling-map.md` | 功能模块 ↔ 宿主服务/工具的对照表，含被否掉的候选和理由 | 维护者（**不进 npm 包**） |
+| `docs/dsh-capabilities.md` | **DSH 能力的唯一事实来源**：本插件用到的服务/事件/消息契约、出处、坑、被否掉的候选。别处只引用，不复述 | 维护者（**不进 npm 包**） |
 | `docs/service-standard.md` | 「命令即服务」的判据：每条命令的服务体、产物、状态来源、退化路径 | 维护者（**不进 npm 包**） |
 | `docs/responsibility.md` | 职责边界：哪项能力调宿主、插件只管触发与状态、什么情况下才允许自己实现 | 维护者（**不进 npm 包**） |
 | `tmp/` | 一次性产物，已 gitignore | 无 |
@@ -70,7 +70,7 @@ DeepSeek Harness 插件，提供十条命令：`/sonata-review`（审查并修�
 
 **9. 所有命令都通过 `SessionCommand` 注册。** `index.js` 里只写声明，不直接 `ctx.commands.register`；测试会检查。命令之间的一致性靠这个外壳保证，绕开它就等于又写了一遍。
 
-**10. 投递给宿主的消息必须是完整的 `UserMessage`。** `agent.steer` / `agent.followup` / `agent.inject` 收的是完整消息，宿主把**它原样**写成一条 `user/message` 会话事件。手写 `{ content, source }` 会缺少 `id` 和 `role`，本次会话看不出异常，但**下次加载会话时校验失败，整个对话再也打不开**（`session event at seq N lacks an identified message`）。一律用 `src/delivery.js` 的 `userMessage()` 构造；测试会扫描 `.steer({` / `.followup({` 这类对象字面量调用。
+**10. 投递给宿主的消息必须是完整的 `UserMessage`。** `agent.steer` / `agent.followup` / `agent.inject` 收的是完整消息；它在**下一个 step 边界被 claim 之后**才写成 `user/message`，所以"投递成功"不等于"已落盘"（被 reject 的 step 会让它既不落盘也不再投递）。手写 `{ content, source }` 会缺少 `id` 和 `role`，本次会话看不出异常，但**下次加载会话时校验失败，整个对话再也打不开**（`session event at seq N lacks an identified message`）。一律用 `src/delivery.js` 的 `userMessage()` 构造；测试会扫描 `.steer({` / `.followup({` 这类对象字面量调用。契约见 `docs/dsh-capabilities.md` §四。
 
 **11. 会改文件的命令都走「方案 → 动手」。** 先把要改的写成方案（改什么、改哪、为什么、怎么证明），再动手。两步可以在同一轮里完成，但**顺序不能颠倒**，而且方案必须落盘——review 的 findings、simplify/scrub 的 plan、caption 的台账，不是脑子里的计划。只读命令止于方案（audit、design 不碰文件），status/cancel 没有方案。
 
@@ -177,7 +177,7 @@ evals/cases/<NN>-<slug>/
 ## 常用命令
 
 ```powershell
-npm test                                   # 确定性测试（189 项，不需要模型）
+npm test                                   # 确定性测试（190 项，不需要模型）
 node evals/run.mjs --verbose               # 同上，逐项打印
 node .agents/skills/agent-creator/scripts/role-report.mjs   # 各角色人格的长度/余量/孤儿引用
 node evals/case-setup.mjs --case 03-shared-retry-counter --out tmp/eval/03
@@ -188,7 +188,7 @@ node evals/score.mjs --case 03-shared-retry-counter --report tmp/eval/03/with/re
 
 ## 改 DSH 接口之前
 
-这个插件用到的宿主 API 都在 `docs/tooling-map.md` 的模块表里（`ctx.commands`、`ctx.subagents.startActivation`、`ctx.tools.restrict` / `ctx.tools.get`、`ctx.systemPrompt.section`、`ctx.on('agent/created')`、`ctx.get('settings')`、`ctx.effect`），它们随 DSH 版本变。动它们之前先加载 `dsh-doc` 技能，读当前安装版本的文档和源码，别凭记忆写。要新增一个宿主能力时，先查 `cordis_inspect_query` 的服务目录，别先写代码。
+这个插件用到的宿主契约只在 `docs/dsh-capabilities.md` 里写一遍（服务、事件、消息形状、技能分层、goal 权限、每个的出处与坑）。动它们之前：先读那一页，再加载 `dsh-doc` 技能读当前安装版本的文档与源码，别凭记忆写；要新增一个宿主能力时先查 `cordis_inspect_query` 的服务目录。**改动之后要改的也只有那一页**，别在别处补一份转述。
 
 ## 宿主升级之后
 
@@ -196,10 +196,10 @@ node evals/score.mjs --case 03-shared-retry-counter --report tmp/eval/03/with/re
 
 1. **先看 bundle 有没有被 skip**。`dsh --profile <有本插件的 profile> --dump-config 2>&1 | Select-String 'skipping|incompatible'`。范围不覆盖新版本时，整包被跳过，只在启动输出里留一行 `skipping profile bundle "@morning-start/dsh-sonata"`，会话里表现为"命令不见了"。
 2. **读升级指南按区间读**，不是只读最新一节：`$DSH_INSTALL_DIR/docs/upgrade-guide/README.md` 里 `v<T>` 一节讲的是**从 vT 升到下一个版本**要改什么，从旧版本升到新版要逐节过。只挑涉及本插件接口的条目读（`ctx.commands`、`ctx.systemPrompt.section`、`ctx.subagents`、`ctx.goals`、`ctx.tools`、消息形状）。
-3. **核对实际用到的契约，而不是只看名字还在**。已经踩过的：`TextBlock` 只有 `type` 和 `text`（不要给它加"数据位"）；`systemPrompt.section` 同名重复注册在 0.2.x 抛错、0.3 改成取最新；`subagents` 的 `childId` 要求 provider `continuable`。这些都要对着当版源码确认，别沿用旧假设。
+3. **核对实际用到的契约，而不是只看名字还在**。已经踩过的：`TextBlock` 只有 `type` 和 `text`（不要给它加"数据位"）；`systemPrompt.section` 同名重复**不抛错**，同 scope 内最新注册胜出（`context()` 才抛）；`subagents` 的 `childId` 要求 provider `continuable`；`restrict` 只掩继承层，agent 自己 scope 注册的工具仍在。每条都在 `docs/dsh-capabilities.md` 里带出处，升级后逐条复查。
 4. **在真宿主里验到命令真的跑**。`npm test` 绿只证明插件自己的代码自洽。最低证据是：命令出现在会话命令面（`ctx.commands.list(agent)`）、执行一次拿到 `kind: success` 与正常回执。做法见 `docs/caption/verified-caption-session.md`（沙盒 + Host 级探针 + `session/create`）。
 
-两条边界：**不要为了通过兼容检查去申请版本豁免**——那是把风险转嫁给用户，正确做法是修范围或修代码；**不要因为 `dsh_plugin_check` 的 `patch-scope` 警告就把本插件塞进某个预设**——实测预设内挂载时会话命令面看不到这些命令，它是 Host 级工具。
+两条边界：**不要为了通过兼容检查去申请版本豁免**——那是把风险转嫁给用户，正确做法是修范围或修代码；**不要因为 `dsh_plugin_check` 的 `patch-scope` 警告就把本插件塞进某个预设**——本插件是 Host 级工具。注意：早先记录过"预设内挂载时命令面看不到这些命令"，按 0.3.0-rc.4 的源码，命令按调用 ctx 的 scope 落层、预设 agent 的 scope 绑定到该 generation，**与那条观察不符**；真要复现先确认是挂载失败还是清单没加载，别把它当契约结论。
 
 ## 不要做
 

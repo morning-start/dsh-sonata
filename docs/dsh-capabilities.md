@@ -1,0 +1,205 @@
+# DSH 能力清单：本插件依赖的那一部分
+
+**这是本仓库关于 DSH 能力的唯一事实来源。** 别处（`README.md`、`AGENTS.md`、`docs/responsibility.md`、`docs/service-standard.md`、人格、代码注释）只允许**引用**这里，不允许复述契约。复述必然会过期：宿主改一次签名或权限，转述的文字不会跟着改。
+
+- 版本：DSH **0.3.0-rc.4**（2026-12 核对）。换版本后按文末《怎么重新核实》过一遍，改的只有这一份。
+- 出处写法：`包名/src/文件:行`，包都在 `$DSH_INSTALL_DIR/node_modules/@deepseek-ai/` 里。
+- 每条都写着**本插件怎么用**和**坑**。坑那一列是花钱买来的，别删。
+
+## 一、Cordis 与作用域
+
+| 事实 | 本插件怎么用 | 坑 |
+| --- | --- | --- |
+| `ctx.get(name)` 在服务未就绪时返回 `undefined`，**不抛**（`cordis/src/reflect.ts:280`） | 所有可选服务（`goals`、`skills`、`workingDirectory`、`subprocess`、`settings`）都这样读，宿主缺服务时插件仍能加载 | 写进 `inject` 就是硬依赖：宿主没有该服务时整包不加载 |
+| `ctx.effect(fn)` 返回 disposer，同一 effect 内**逆序**执行并逐个 `await`；fiber 卸载同样逆序 | 清理顺序靠它保证 | fiber 已卸载时再 effect 会抛 `INACTIVE_EFFECT` |
+| 作用域：`agent.ctx` 带该 agent 的 scope 标记（`dsh-agent-loop/src/agent.ts:146` 的 `createScope(loopCtx, this)`），**不传 parent** | 技能、工具掩码、prompt section 都挂在 `agent.ctx` 上 | 子 agent 的 scope 是**独立根**，不是父 scope 的子节点：父 scope 的注册不下传 |
+
+## 二、服务
+
+### `ctx.commands`（`dsh-commands`）
+
+| 事实 | 出处 |
+| --- | --- |
+| `register(definition)`：`{name, description, input?{hint, attachments?}, recordInput?, definitionId?, handler}`；`name` 必须匹配 `^[a-z][a-z0-9_-]*$`，同 scope 重名抛错 | `src/index.ts:61-78, 179-208` |
+| `handler({commandId, agent, rawInput, attachments, signal})` | `src/index.ts:41-58` |
+| 返回值只有两种：`{kind:'success', text?, sourceEventSeq?}` 与 `{kind:'error', text}`（`text` 必须非空）；别的 kind 或空 text 抛 TypeError | `src/index.ts:228-256` |
+| `list(agent)` 给 descriptor（无 handler）；`find(agent, name)` 给 definition；`execute(agent, line, attachments, signal)` 给 `{commandId, result}`，语法错或未知名返回 `undefined`（不抛） | `src/index.ts:315, 328, 361-371` |
+| 可见性按**调用 ctx 的 scope** 落层，`list(agent)` 沿 agent 的 scope 链合并，近者覆盖 | `src/index.ts:285-291, 470-472` |
+| 未声明 `input.attachments` 时，带附件提交在 handler 之前就被结算成 error | `src/index.ts:391-393` |
+
+**本插件**：13 条命令全部经 `SessionCommand.register()` 注册（`src/command.js`），`kind` 只用 `success`/`error`；提示只声明 `input.hint`，**不声明 `attachments`**——我们的角色用不上附件，而显式拒绝比悄悄丢掉用户拖进来的文件更诚实。
+
+### `ctx.tools`（`dsh-tools`）
+
+| 事实 | 出处 |
+| --- | --- |
+| `register(tool)` 注册在**调用 scope**；`include({get,getAll})` 每次查询重读源；`get(name, scope?)`、`getAll(scope?)`；`scope` 可以直接传 Agent | `src/index.ts:168, 224, 373, 387` |
+| `restrict({allow?, deny?})`：无 scope 抛、空 filter 抛、含 `run_code` 抛；`allow` 里每个名字必须是**该 scope 继承层**提供的，否则抛并列出可用名单；`deny` 可以点名任何名字（包括还不存在的） | `src/index.ts:273-295, 333-335` |
+| **`restrict` 只掩继承层**：该 scope 自己 register/include 的工具永远可见 | `src/index.ts:305-318` |
+| 多条 restriction 是**交集叠加**，不是替换；只有 disposer 撤销 | `src/index.ts:262-266, 316` |
+| `execute({calls, signal, agent?, toolStep?, log?{turn,step}})` 返回 `{results, additionalContexts, concluded}`；**不传 `log` 时不落 root 的 call/result 事件** | `src/registry.ts:52-83`、`src/index.ts:545-548` |
+
+**本插件**：`SURFACE` 声明工具面（`src/surface.js` 只把它渲染成提示），**真正的边界只给隔离子 agent**：`src/runtime.js` 在孩子的 `agent.ctx` 上 `restrict({allow})` 或 `restrict({deny: 委派工具})`；`allow` 名字用 `ctx.tools.get(name)` 或 `get(name, parent)` 预筛。
+
+**坑（两条，都是承诺与实现的差距）**：
+
+1. `allow` 不是"只剩这几个"。孩子在**自己 scope** 里注册的工具（computer-use 的 `cua`、按需加载的 MCP 工具）仍可见。`/sonata-ask` 的"只读、无 shell"因此是"宿主继承层里没有写器和 shell"，不是"孩子只有 read/grep/glob"。
+2. `writes` 只进人格文案，没有任何代码执行；`spawns: false` 只影响**派出去的孩子**（靠工具名 deny），in-session 角色完全不加掩码。见 `src/surface.js` 自述。
+
+### `ctx.subagents`（`dsh-subagent`、`dsh-subagent-spawn-in-process`）
+
+| 事实 | 出处 |
+| --- | --- |
+| `getProvider('spawn')`：`inheritsParentContext=false`、`continuable=true`；fork 是 `true` 且 `agentPreset` 不可用 | `dsh-subagent/src/index.ts:626`、`dsh-subagent-spawn-in-process/src/index.ts:35-43` |
+| `startActivation(spec)` 扁平字段：`provider, label, name?, childId?, signal, delivery, cwd?, agentPreset?, prompt: ContentBlock[], parent: Agent, agentOptions?, outputSchema?, maxDepth?`；0.2.2-rc.1 是嵌套 `request` | `dsh-subagent/src/types.ts:37-54, 152-199` |
+| 传 `childId` 要求 provider `continuable`，否则 `UNSUPPORTED_CAPABILITY`；返回 `{childId, name, messageId?, result, dispose}` | `src/index.ts:277-285`、`types.ts:57-74` |
+| `result`：`{output, structured?, diagnostic?, stopReason}`，`stopReason` ∈ `completed/aborted/error/max-tokens/refusal` | `types.ts:232-259` |
+| `delivery:'caller'` 只把结果交给调用方、不发完成通知，且不能指定 `name`；`'parent'` 会发一条 user 消息 | `types.ts:52-53`、`src/manager.ts:451` |
+| **activation 上没有 `agent` 字段**；要拿 live agent 得用内部 `activationAgent(a)` | `src/activation.ts:110-123` |
+| 深度：服务端**不设默认**；`maxDepth` 是绝对上限（0 = 禁派）；`subagent` 工具的默认 1 来自工具配置 | `types.ts:192-198`、`dsh-tool-subagent` README:49 |
+| `agent/created` 是 serial，且在 `startActivation` 内部 await 完成——子 agent 一定在 activation resolve 之前建好 | `src/manager.ts:1052`、`dsh-agent-loop` 事件定义 |
+
+**本插件**：`src/runtime.js` 只做三件宿主没有的事——给子 agent 注册 persona section、给孩子上工具掩码、把角色技能挂到孩子 scope。persona 的唯一通道是 `ctx.on('agent/created')`（先注册、后 `startActivation`），**没有第二条通道**。
+
+### `ctx.skills`（`dsh-skill`、`dsh-skill-filesystem`、`dsh-tool-skill`）
+
+| 事实 | 出处 |
+| --- | --- |
+| 分层 registry：`register(skill)` 落到**调用 ctx 的 scope 层**，无 scope 落 global；读时合并 global + 该 scope 链，近层同名直接胜出 | `dsh-skill/src/index.ts:363-373, 460-481` |
+| 必填 `name/description/content/source`，`provider` 缺省 `runtime`，`invocation` 缺省全 true；同层同名 runtime 注册 first-wins + 警告 + no-op disposer | `src/index.ts:103-108, 451-467` |
+| `SkillViewOptions = {scope?, cwd?, host?, signal?}`；`scope: agent` 才合并该 agent 的链 | `src/index.ts:130-133` |
+| `skill` 工具与技能目录都用 `scope: agent` 读（`lookupFor`） | `dsh-tool-skill/src/index.ts:96-103` |
+| 目录不是 system prompt：是 `agent/pre-step` 追加的一条 `user/message`（`source kind: skill-catalog`），digest 变了才重发 | `src/index.ts:248-283` |
+| 发现根：项目 `.dsh/skills`、`.agents/skills`；用户 `~/.dsh/skills`（跳过 `.system`）、`~/.agents/skills`；`customSkillDirs`；bundled（由 config 或 `$DSH_BUNDLED_SKILL_DIR` 决定，未设即无）。只扫一层 | `dsh-skill-filesystem/src/discover.ts:167-186`、`src/index.ts:380-385` |
+| frontmatter：`name` + `description` 必填（缺则整条忽略）；可选 `whenToUse`、`disable-model-invocation`、`user-invocable`；旧驼峰键直接抛错 | `src/index.ts:996-1136` |
+| `disable-model-invocation: true` → 目录与 `skill` 工具都看不到，只剩用户显式调用 | `dsh-tool-skill/src/index.ts:210-215` |
+| 子 agent **不继承**父 scope 的 runtime 技能（scope 独立成根）；磁盘根相同，所以文件系统技能对子一样可见 | `dsh-agent-loop/src/agent.ts:146`、`dsh-scope/src/index.ts:96-101` |
+
+**本插件**：角色技能放 `agents/<role>/skills/<name>/SKILL.md`（**不在任何发现根下**，所以闲置时不在目录里）；命令跑起来时用 `agent.ctx.skills.register({source: 'runtime', ...})` 挂到这次运行的 agent，换角色先 dispose。见 `src/skills.js`、`src/command.js` 的 `MOUNTS`。
+
+### `ctx.goals`（`dsh-goal`、`dsh-tool-goal`、`dsh-goal-round-driver`、`dsh-command-goal`）
+
+| 事实 | 出处 |
+| --- | --- |
+| 服务动词：`get/disarm/create/edit/pause/resume/complete/block/clear`；服务层**没有人类守卫**，任何持有者都能调 | `dsh-goal/README.md:12, 56-68` |
+| 阶段 `active/paused/blocked/complete`；`armed/disarmed` 只在进程内，任何 session-start 边都会 disarm | `README.md:56, 72, 99` |
+| `create`：当前目标不是 `complete` 就 `GOAL_ALREADY_EXISTS` | `src/index.ts:306-312` |
+| `edit`：只要精确 ref + 一个替换字段，**任何阶段都能改** | `src/index.ts:331-345` |
+| `resume`：接受 active(disarmed)/paused/blocked；active+armed 拒；`roundsStarted >= maxGoalRounds` 拒；complete 不可 | `src/index.ts:367-385` |
+| `complete` 从 active/paused/blocked；`block` 只从 active；`clear` 任意阶段写墓碑 | `src/index.ts:394-449` |
+| `roundsStarted` 只在 goal-sourced `user/message` 进入历史时 +1，create 时为 0 | `README.md:100` |
+| 续轮驱动：agent **idle** 且其 subagent 树结算完、goal armed、有额度时排一轮；用尽写 blocker `round-limit`；resume/fork 后不自动续 | `dsh-goal-round-driver/README.md:49, 53`、`src/index.ts:177-188` |
+| 工具层：`create/edit/pause/resume` 要求 runtime-root 当前回合内 `source.kind==='user'`；`complete/blocked` 另外接受**当前 goal round**；`origin==='subagent'` 一票否决 | `dsh-tool-goal/src/authority.ts:65-99`、`src/projection.ts:52-56` |
+| 工具没有 `clear`；工具的 `resume` 拒绝 paused（`GOAL_TOOL_RESUME_PAUSED`） | `dsh-tool-goal/src/index.ts:248-261, 284-290` |
+| `blocked` 的 3 轮门槛（`blockedAfterConsecutiveRounds`）**只约束 goal-round 权限**下的自报 | `dsh-tool-goal/src/index.ts:34-42, 129` |
+
+**本插件**：命令替用户开、改写、关闭目标（`src/command.js` 的 `armGoal`、`src/caption-sync.js` 的 `closeGoalIfClosed`）——它和人类面向的 `/goal` 站在同一侧。顺序是**先 edit 再 resume**（edit 不看阶段），额度用尽则 `clear` + `create` 换一份新预算。我们的消息带自己的 `source.kind`，所以**工具层眼里不是人类回合**：这不是宿主禁止插件，是我们不让插件写的文字冒称用户的话。
+
+### `ctx.systemPrompt`（`dsh-system-prompt`）
+
+| 事实 | 出处 |
+| --- | --- |
+| `section({name, order, text, interpolate?, complete?, replacement?, retirement?})`；**同名重复不抛**，同一 scope 内最新注册胜出 | `src/index.ts:543-568` |
+| `context({...})` 与之相反：**同名重复抛错** | `src/index.ts:589-604` |
+| `order` 必须是有限数，且合规值只能来自封闭枚举：`getSectionOrder(name)`，不在表里返回 `undefined` | `src/index.ts:551-553, 571-578` |
+| section 进 system 角色消息；context 物化成**用户角色快照**，每轮重算，压缩后下一轮重发 | `src/index.ts:113-125`、`dsh-agent-loop/src/runtime-context.ts:76-92` |
+
+**本插件**：只用 `section()`（`sonata:persona-prefix` 给子 agent、`sonata:protocol` 给 in-session 协议），order 取 `getSectionOrder('DEPLOYMENT_PERSONA_PREFIX') ?? 100`——`DEPLOYMENT_PERSONA_PREFIX` 是**order 枚举的 key**，宿主那个槽位的 section 名叫 `deployment:persona-prefix`，别混。
+
+### `ctx.workingDirectory`（`dsh-working-directory`）
+
+| 事实 | 出处 |
+| --- | --- |
+| `get(session)` **永远返回一个目录**（上次迁移的目录 / 原始项目 / 部署默认值），不失败 | `README.md:38, 48`、`src/index.ts:157-163` |
+| `session.header.cwd` 是**可选**的，且"仍然指最初的项目"，会话迁移后不跟着变 | 同上 |
+
+**本插件**：`index.js` 的 `cwdOf(agent)` 一律先问 `workingDirectory.get(session)`，取不到才回落到 header。台账、spec、design 的目录都走它。
+
+### 其余服务
+
+| 服务 | 事实 | 本插件 |
+| --- | --- | --- |
+| `ctx.subprocess` | `spawn(spec{argv, cwd, stdio, graceMs, signal?, env?})`：argv[0] 是程序，**不经 shell**，stdio 三路都要显式给；`done` 只给 exitCode/signal。**不过审批**（`dsh-subprocess/src/index.ts:140-169`） | `src/gate.js` 跑台账里的门禁命令。审批只在工具管线里（`bash` 只有沙盒升级那一步走 `ctx.approval`） |
+| `ctx.worktrees` | `create/enter/exit/restore`，全部通过 `workingDirectory.set` 搬动**会话工作目录** | 不使用。评测的临时树 helper 在 `evals/worktree.js`，它在宿主之外跑 |
+| `ctx.approval` | 一次性决策，要求 open turn，无 answerer 时 fail-closed（`dsh-user-approval/README.md:12, 53`） | 不使用 |
+| `ctx.settings` | Host 侧唯一读法是 `describe()`（数组，`ns` = profile 条目 id，值在 `.value.preference`）（`dsh-settings/src/index.ts:304-334`） | `src/i18n.js` 读 locale，读不到回落 `zh` |
+| `locale/*.json` | 插件元数据（title/description），由 app-boot 的 package-meta 与 plugin-detail 读（`dsh-app-boot/src/package-meta.ts:128`） | 只放元数据，**不放运行时消息**（那些在 `src/i18n.js`） |
+| `ctx.schedule` | 只保证**入队**：送进目标 session 收件箱；不保证恰好一次；Host 不在时不投递；重启只补最近一次错过；被委派的子 agent 调用一律拒绝 | 不封装成命令；`schedule_create` 由人用，文档说清保证弱在哪 |
+
+## 三、事件（`agent/*`）
+
+| 事件 | 形态 | 关键事实 |
+| --- | --- | --- |
+| `agent/created` | serial | payload `{agent, source, signal?}`；creation resolve 前发完；**监听器抛错会让整个 creation 失败** |
+| `agent/pre-step` | waterfall | payload `{agent, messages, turn, step, signal, modelSelection}`；`next()` 给 `{kind:'reject'} \| {kind:'enter', messages}`，**可以整批替换 messages** |
+| `tools/result` | emit | `(exec: ToolExecution, result)`；`exec.name` / `exec.arguments`（unknown）；**监听器异常被吞** |
+| `agent/turn-stopping` | serial | 回合即将关闭；监听器可以 steer 反对 |
+| `agent/disposed` / `agent/status` / `agent/inbox/*` | emit | payload 分别带 `{agent}` / `{agent, status}` / 消息与 turn |
+
+出处：`dsh-agent/src/runtime-types.ts:275-351, 401-418`、`dsh-tools/src/events.ts:42-49`。
+
+**本插件**：`agent/created` 挂 persona（`src/runtime.js`）；`agent/pre-step` 推每轮清单（`src/caption-sync.js`，与宿主自己的技能目录同一个通道）；`tools/result` 记模型上一次 `todo_write` 的入参。
+
+## 四、消息与投递
+
+| 事实 | 出处 |
+| --- | --- |
+| `UserMessage`：`id`、`role:'user'`、`content: ContentBlock[]`、`source` **全部必填**；`createUserMessage` 补 id 与 role 并深冻结 | `dsh-llm/src/message.ts:164-189, 246-278` |
+| `TextBlock` 只有 `type:'text'` 与 `text` | `dsh-llm/src/types.ts:69-72` |
+| `source.kind` 是 merge-extensible 集合（内建 user/model/tool/system-prompt），**没有 `plugin` 兜底 kind**，也没有默认值 | `message.ts:128-140` |
+| 缺 `id`/`role`/`source.kind` 的 `user/message` 在**加载会话**时校验失败（`... lacks an identified message`），整个会话打不开 | `dsh-session/src/validation.ts:290-313` |
+| `agent.send(msg, 'next-turn' \| 'next-step', wakeup)`：`followup` = next-turn+唤醒、`steer` = next-step+唤醒、`inject` = next-step**不唤醒** | `dsh-agent/src/runtime-types.ts:245-271` |
+| 消息在 step 边界被 claim 后才写成 `user/message`；**被 reject 的 step 会让这条消息既不落盘也不再投递** | `dsh-agent-loop/src/agent.ts:290, 446-455`、`runtime-types.ts:319-322` |
+
+**本插件**：`src/delivery.js` 的 `userMessage()` 是唯一构造器，`source.kind = 'morning-start-sonata'`（插件自己的名字）。**已知差距**：`steer` 成功 ≠ 已落盘，`src/command.js` 在其后写 journal 的 `installed` 是一个偏乐观的说法。
+
+## 五、被否掉的候选（别再提第二次）
+
+| 候选 | 为什么不用 |
+| --- | --- |
+| `ctx.approval` 做方案审批 | 它给的是"权限请求的一次性许可"；方案需要三种结果与理由，那是 `ask_user_question`。用它会让"批准我的方案"和"批准这条 shell 命令"变成同一件事 |
+| `ctx.actionCards` 做 `/sonata-status` | 卡片是带 verb 的 UI 投影；状态是一行文字 |
+| `ctx.agentTeams` 做 caption 计划 | 那是 Agent Teams 的任务板，按 Lead session 归属；台账是仓库里的文件，能进 diff |
+| `ctx.workflowEngine` 做六阶段 | 它是 `workflow` 工具下面的扇出引擎；caption 的阶段是协议，只有**扇出**该用 `workflow` |
+| `ctx.workspaceChanges` 做 scope | 它服务每轮改动的记录；我们的 scope 是"这个分支 vs origin/main"这种跨度 |
+| `todo_write` 与 goal 联动 | 宿主里两者零耦合：`dsh-tool-todo` 不碰 `ctx.goals`，goal round 不生成清单。联动是本插件做的（`src/caption-sync.js`） |
+
+## 六、本插件由此守的硬约束
+
+1. **不用 `ctx.foo` 直接取可选服务**，一律 `ctx.get('foo')`，否则宿主缺服务时整包不加载。
+2. **不注册工具**（`ctx.tools.register` 一次都没有），只用 `restrict` 收窄孩子。
+3. **消息一律用 `userMessage()`**，`source.kind` 用插件自己的名字，绝不冒充 `user`。
+4. **`restrict` 只承诺"继承层"**：写"只读"时必须说清还剩下什么，别声称孩子只有三个工具。
+5. **`section` 不靠抛错判重**：先 dispose 再注册；`context()` 才抛重名。
+6. **goal 由命令用服务改**，模型的工具权限只决定它能不能自己去 close（goal round 里可以）。
+7. **不改会话工作目录**，只读 `workingDirectory.get`。
+8. **`subprocess` 不过审批**：跑门禁的前提是人敲了那条命令，文档必须这么写。
+
+**Never tell a persona to spawn when the plugin already spawned for it.** `review sub`、`simplify sub`、`scrub sub` 的孩子由 `src/runtime.js` 派出去；它们的 persona 一旦出现 `subagent`，孩子就会在刚建好的隔离里再扇出。`maxDepth` 的默认值会在运行时拒绝第二层，但拒的是一个已经烧掉一轮的孩子。只有跑在你自己会话里的 `/sonata-caption` 派工。
+
+## 七、怎么重新核实
+
+装的是 Desktop 打包版时，原生工具进不去 `app.asar`；用宿主自己的 Electron 当 node 读：
+
+```powershell
+@'
+const fs = require("node:fs"), path = require("node:path")
+const scope = path.resolve(process.env.DSH_INSTALL_DIR, "..")
+const file = path.join(scope, "<包名>", "src", "index.ts")
+fs.readFileSync(file, "utf8").split(/\r?\n/).forEach((l, i) => {
+  if (/register|restrict|scopeOf/.test(l)) console.log((i + 1) + ": " + l.trim())
+})
+'@ | Set-Content -Encoding UTF8 tmp/probe.cjs
+$env:ELECTRON_RUN_AS_NODE='1'
+Start-Process -FilePath $env:DSH_NODE_EXECUTABLE -ArgumentList "$PWD/tmp/probe.cjs" -NoNewWindow -Wait `
+  -RedirectStandardOutput tmp/out.txt -RedirectStandardError tmp/err.txt
+Get-Content tmp/out.txt
+```
+
+顺序：先读包里的 `README.md`（行为说明），再对 `src/*.ts`（签名与校验）。**两边不一致时以源码为准**，并把这一页改掉。
+
+## 八、维护规则
+
+1. 只有这一页写契约。别处写"见 `docs/dsh-capabilities.md` 的 X 节"，不写细节。
+2. 每次动到宿主接口（升级、换调用方式），改的是这一页 + 对应代码，不是散落的注释。
+3. 新增一条时，必须同时写**坑**那一列；写不出坑，说明还没真的用过它。

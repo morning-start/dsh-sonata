@@ -14,7 +14,7 @@ import { join } from 'node:path'
  * when to open a goal, when to split into a wave — go here; the full protocol stays in the
  * message, where it is readable and auditable.
  */
-const PROTOCOL_SECTION = 'CODE_TOOLKIT_PROTOCOL'
+const PROTOCOL_SECTION = 'sonata:protocol'
 
 /** One section per agent; a second run replaces its own instead of stacking a copy. */
 const PROTOCOL_DISPOSERS = new WeakMap()
@@ -181,9 +181,10 @@ export class SessionCommand {
     // The suffix is the only way the person can see which carrier the session actually got:
     // a host without the service falls back to the message alone, silently otherwise.
     const carrier = noteInstalled ? t('cmd.systemNoteOn') : ''
-    const goal = goalOpened
-      ? t(goalOpened === 'replaced' ? 'cmd.goalReplaced' : 'cmd.goalOpened').replace('{rounds}', String(host.goalRounds))
-      : ''
+    const goalKey = goalOpened === 'replaced'
+      ? 'cmd.goalReplaced'
+      : goalOpened === 'replaced-disarmed' ? 'cmd.goalDisarmed' : 'cmd.goalOpened'
+    const goal = goalOpened ? t(goalKey).replace('{rounds}', String(host.goalRounds)) : ''
     const skills = mount?.mounted.length
       ? t('cmd.skillsMounted').replace('{names}', mount.mounted.join(', '))
       : ''
@@ -216,23 +217,39 @@ export class SessionCommand {
     try {
       const objective = spec.goalObjective({ rawInput, agent })
       if (!objective) return false
-      const current = goals.get?.(agent)
-      if (!current) {
+    const current = goals.get?.(agent)
+    if (!current) {
+      goals.create(agent, { objective, maxGoalRounds: host.goalRounds })
+      return 'created'
+    }
+    if (current.phase === 'complete') {
+      goals.create(agent, { objective, maxGoalRounds: host.goalRounds })
+      return 'created'
+    }
+    // A goal that already spent its rounds cannot be resumed — the service refuses at the cap — and
+    // retargeting it would leave a budget of zero. This session gets a fresh goal instead.
+    if (Number(current.roundsStarted ?? 0) >= Number(current.maxGoalRounds ?? Infinity)) {
+      if (typeof goals.clear === 'function') {
+        goals.clear(agent, { id: current.id, revision: current.revision })
         goals.create(agent, { objective, maxGoalRounds: host.goalRounds })
         return 'created'
       }
-      if (current.phase === 'complete') {
-        goals.create(agent, { objective, maxGoalRounds: host.goalRounds })
-        return 'created'
-      }
-      // A paused or blocked goal has to be active again before it is edited; both mutations bump
-      // the revision, so each call takes the view the previous one returned.
-      let view = current
-      if (view.phase !== 'active' && typeof goals.resume === 'function') {
-        view = goals.resume(agent, { id: current.id, revision: current.revision })
-      }
-      goals.edit(agent, { id: view.id, revision: view.revision }, { objective, maxGoalRounds: host.goalRounds })
+      goals.edit(agent, { id: current.id, revision: current.revision }, { objective, maxGoalRounds: host.goalRounds })
       return 'replaced'
+    }
+    // `edit` ignores the phase (the service allows it in every one), so retargeting comes first and
+    // waking the goal is a second mutation with its own failure. Doing it the other way round is
+    // what made an exhausted goal fail at `resume` and silently keep the previous objective.
+    const edited = goals.edit(agent, { id: current.id, revision: current.revision }, { objective, maxGoalRounds: host.goalRounds })
+    if (edited?.phase === 'active' || typeof goals.resume !== 'function') return 'replaced'
+    try {
+      goals.resume(agent, { id: edited.id, revision: edited.revision })
+      return 'replaced'
+    } catch {
+      // Retargeted but not armed: the run keeps the new objective, and the receipt says the
+      // continuation is off rather than claiming a goal nobody will resume.
+      return 'replaced-disarmed'
+    }
     } catch {
       return false
     }
@@ -243,13 +260,13 @@ export class SessionCommand {
    * an isolated child gets. A host without the service, or an agent without a context, is left
    * alone — the steered protocol is still there, just weaker.
    *
-   * Returns whether the section was **confirmed** rather than merely attempted. The host throws on
-   * a duplicate name ("prompt section \"…\" is already registered in this scope"), and the section
-   * list belongs to the agent's scope, not to this WeakMap: a second run whose disposer was lost
-   * (the process restarted between runs, so the agent was recreated but the registration is still
-   * live) would otherwise throw out of the handler, and the task steered a line earlier would be
-   * delivered with no protocol behind it. A duplicate is therefore a *replacement attempt*, not a
-   * failure: the session keeps the section it already has.
+   * Returns whether the section was **confirmed** rather than merely attempted.
+   *
+   * A duplicate section name does not throw on this host — the same scope keeps the latest
+   * registration and the older one is shadowed. That is why the disposer comes first: without it a
+   * second run stacks a second copy whose text may differ, and "which rules are in force" becomes a
+   * question with two answers. `context()` is the opposite (it throws on a duplicate name), so this
+   * method only ever uses `section()`.
    */
   installSystemNote(agent, { installed }) {
     const { spec } = this
@@ -265,7 +282,9 @@ export class SessionCommand {
       /* the disposer of a dead agent throws; the registration itself is what matters */
     }
     PROTOCOL_DISPOSERS.delete(agent)
-    const order = prompts.getSectionOrder?.(PROTOCOL_SECTION) ?? 0
+    // The order key is a closed enum, and an unknown name returns `undefined` — which `section()`
+    // rejects. Sit in the persona tier, with a literal for a host that does not name it.
+    const order = prompts.getSectionOrder?.('DEPLOYMENT_PERSONA_PREFIX') ?? 100
     try {
       const dispose = prompts.section({ name: PROTOCOL_SECTION, order, text })
       PROTOCOL_DISPOSERS.set(agent, typeof dispose === 'function' ? dispose : () => {})
@@ -282,7 +301,7 @@ export class SessionCommand {
   task(agent, rawInput, signal, locale, t) {
     const { sub, report, rest } = splitFlags(rawInput)
     const { spec } = this
-    if (!agent.session?.header?.cwd) return { kind: 'error', text: t('error.noCwd') }
+    if (!(this.host.cwdOf?.(agent) ?? agent.session?.header?.cwd)) return { kind: 'error', text: t('error.noCwd') }
     if (typeof agent?.followup !== 'function') return { kind: 'error', text: t('error.noFollowup') }
     return sub || spec.alwaysIsolated
       ? this.startIsolated(agent, rest, signal, locale, t, report)
@@ -391,7 +410,7 @@ export class SessionCommand {
    */
   async resolveTask(agent, rawInput, combined, locale, t, sessionId, report, inline) {
     const { host, spec } = this
-    const cwd = agent.session?.header?.cwd
+    const cwd = host.cwdOf?.(agent) ?? agent.session?.header?.cwd
     if (!cwd) throw new Error(t('error.noCwd'))
 
     const { scope: symbolic } = await selectScope(host.ctx, agent, rawInput, combined, t, spec.defaultScope ?? 'project')

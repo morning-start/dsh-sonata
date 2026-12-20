@@ -2,8 +2,17 @@ import { randomUUID } from 'node:crypto'
 
 import { mountRoleSkills } from './skills.js'
 
-/** System-prompt section that carries an agent's persona prefix. */
-const PERSONA_SECTION = 'DEPLOYMENT_PERSONA_PREFIX'
+/**
+ * System-prompt section that carries a child's persona.
+ *
+ * Not `deployment:persona-prefix`: that is the host's own section name, and a different name is
+ * what makes this an addition beside the deployment persona instead of a shadow of it. The order
+ * comes from the host's closed enum (`DEPLOYMENT_PERSONA_PREFIX` is an order key, not a section
+ * name) with a literal fallback, because `section()` rejects a non-finite order and an unknown key
+ * returns `undefined`.
+ */
+const PERSONA_SECTION = 'sonata:persona-prefix'
+const PERSONA_ORDER_NAME = 'DEPLOYMENT_PERSONA_PREFIX'
 
 /** Delegation tools a review/simplify child must not call: it must not fan out again. */
 const DELEGATE_TOOLS = [
@@ -48,16 +57,20 @@ export async function runIsolatedAgent(ctx, parent, options) {
   if (provider.inheritsParentContext) throw new Error(t('error.noProvider'))
 
   const childId = randomUUID()
-  const deny = DELEGATE_TOOLS.filter((name) => ctx.tools.get(name, parent) !== undefined)
+  // `deny` takes any name, including one nothing offers yet, so the delegation list does not need
+  // filtering: a host that lacks those tools simply has nothing to remove.
+  const deny = DELEGATE_TOOLS
   /**
-   * `allow` is a keep-only mask: every tool it does not name is gone, so a child
-   * handed a read-only list cannot write even if its persona asks it to. A host
-   * that has none of the named tools is a failure, not a fallback to `deny` —
-   * that would quietly hand back the full tool set on the one command that
-   * promises not to touch files.
+   * `allow` masks the *inherited* tools — every entry it does not name is gone — so a child handed
+   * a read-only list cannot write even if its persona asks it to. Two limits worth knowing:
+   * a tool a provider registers in the child's **own** scope stays visible (the mask covers the
+   * inherited layer, not the agent's own registrations), and every name here must be one the child
+   * inherits. A host with none of the named tools is a failure, not a fallback to `deny` — that
+   * would quietly hand back the full tool set on the one command that promises not to touch files.
    */
+  const visible = (name) => ctx.tools.get(name) !== undefined || ctx.tools.get(name, parent) !== undefined
   const allowList = Array.isArray(allow)
-    ? allow.filter((name) => ctx.tools.get(name, parent) !== undefined)
+    ? allow.filter(visible)
     : []
   if (Array.isArray(allow) && !allowList.length) throw new Error(t('error.noTools'))
 
@@ -70,17 +83,32 @@ export async function runIsolatedAgent(ctx, parent, options) {
    * continue as an unrestricted, persona-less agent.
    */
   let injected = false
+  let maskFailure
+  let attachFailure
   const attach = (agent) => {
     if (injected) return
-    injected = true
-    agent.ctx.systemPrompt.section({
-      name: PERSONA_SECTION,
-      order: agent.ctx.systemPrompt.getSectionOrder(PERSONA_SECTION),
-      text: persona,
-    })
-    if (skills.length) mountRoleSkills(agent, skills)
-    if (allowList.length) agent.ctx.tools.restrict({ allow: allowList })
-    else if (deny.length) agent.ctx.tools.restrict({ deny })
+    try {
+      // The mask goes on first: with `injected` set before it, a rejected `allow` name would leave a
+      // child that is marked as attached, unrestricted, and reported as a normal run.
+      try {
+        if (allowList.length) agent.ctx.tools.restrict({ allow: allowList })
+        else if (deny.length) agent.ctx.tools.restrict({ deny })
+      } catch (error) {
+        maskFailure = error
+      }
+      agent.ctx.systemPrompt.section({
+        name: PERSONA_SECTION,
+        order: agent.ctx.systemPrompt.getSectionOrder(PERSONA_ORDER_NAME) ?? 100,
+        text: persona,
+      })
+      if (skills.length) mountRoleSkills(agent, skills)
+      injected = true
+    } catch (error) {
+      // This runs inside a serial `agent/created` listener, where a throw fails the whole child
+      // creation. Recording it keeps the run reportable instead of turning our bug into "the host
+      // could not start an agent".
+      attachFailure = error
+    }
   }
   const stopWatching = ctx.on('agent/created', ({ agent }) => {
     if (agent.id !== childId) return
@@ -106,15 +134,12 @@ export async function runIsolatedAgent(ctx, parent, options) {
       ...(flat ? request : { request }),
     })
 
-    // The creation event may have arrived before this listener was registered, or
-    // not at all. A host that publishes the child on the activation lets the same
-    // attach run from here instead: the flag makes it happen once, and a host that
-    // exposes nothing keeps the loud failure below rather than a quiet bad run.
-    const published = activation?.agent
-    if (published?.ctx && typeof published.ctx.systemPrompt?.section === 'function') attach(published)
-
     const result = await activation.result
     if (signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' })
+    // A mask that never landed is reported, not swallowed: the child did the work either way, so
+    // the report says the boundary was missing instead of implying a contained run.
+    if (maskFailure) throw new Error(`${t('error.noMask')} (${maskFailure.message ?? maskFailure})`)
+    if (attachFailure) throw new Error(`${t('error.noPersona')} (${attachFailure.message ?? attachFailure})`)
     if (result.stopReason !== 'completed') {
       const detail = result.diagnostic ? ` — ${result.diagnostic}` : ''
       throw new Error(`${t('error.noResult')} (${result.stopReason}${detail})`)
@@ -125,9 +150,10 @@ export async function runIsolatedAgent(ctx, parent, options) {
       .join('')
       .trim()
     if (!text) throw new Error(t('error.noResult'))
-    // The child may finish before its own creation event reaches this listener.
-    // A run that never saw the child is one that ran without the persona, which
-    // is a silent failure worth failing loudly instead of reporting as a report.
+    // `agent/created` is serial and fires before `startActivation` resolves, so a child this
+    // listener never saw is a child that ran without the persona. The host publishes no `agent` on
+    // the activation (there is an `activationAgent()` helper on the internal handle), so there is
+    // no second channel to fall back to: fail loudly instead of reporting a persona-less run.
     if (!injected) throw new Error(t('error.noPersona'))
     return text
   } finally {

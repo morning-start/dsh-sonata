@@ -4,6 +4,8 @@
 
 > **宿主已经实现的，我们只负责「何时触发、读什么状态、在哪里划线」；我们自己实现的，只允许是宿主没有的那个维度。**
 
+每条能力的契约、出处与坑只写在 [dsh-capabilities.md](dsh-capabilities.md)，本文件只谈**谁做什么**。
+
 违反这条判据有两种典型代价：一是文档里复述一遍宿主流程，用户读到的是一份会过期的转述（宿主改了阶段或校验，我们的文档不会跟着改）；二是代码里重写一遍宿主的机制，于是同一个东西有两份真值。
 
 ## 一张表
@@ -12,13 +14,13 @@
 | --- | --- | --- | --- |
 | 目标 / 续轮 | 服务 `ctx.goals`（`get` / `create` / `edit` / `resume` / `complete`）+ 工具 `dsh-tool-goal` + 续轮驱动 | 装协议时开目标（objective = 用户那句、`goalRounds` 默认 8）；同会话第二次**改写**现有目标；台账写出 `## Close` 时**自己关掉**；把新 revision 喂给下一次调用 | 不复述阶段机、轮次预算、revision 校验、`blocked` 的三轮门槛——那些是服务的规则，文档里只留一行"读它的文档" |
 | 任务清单 | `todo_write` 工具 | 台账 `## Plan` 一变，就在下一个 `agent/pre-step` 把整份列表连同 delta 推进会话；记住模型上次的入参以指出走样 | 不代替模型发工具调用（那会在会话日志里留一条模型没发过的 `tool-call`），不维护第二份列表 |
-| 子代理 | `ctx.subagents.startActivation` + `subagent` 工具 | 用 `agent/created` 给子 agent 附加 persona，用 `ctx.tools.restrict` 收窄工具面，跑完取回文本 | 不排队、不重试、不做上下文继承——`inheritsParentContext` 为 true 的 provider 直接拒绝 |
+| 子代理 | `ctx.subagents.startActivation` + `subagent` 工具 | 用 `agent/created` 给子 agent 附加 persona，用 `ctx.tools.restrict` 收窄工具面，跑完取回文本。persona 只有这一条通道：`startActivation` 的返回值上没有 `agent` 字段 | 不排队、不重试、不做上下文继承——`inheritsParentContext` 为 true 的 provider 直接拒绝。工具的 `persona`/`toolFilter` 参数已删，别指望 |
 | 技能 | `ctx.skills`（分层 registry）+ `skill` 工具 | 角色技能放 `agents/<role>/skills/`，命令运行时注册进该次运行的 agent scope，换角色即卸载 | 不把角色技能放进被扫描的技能根，也不改宿主的目录内容 |
 | 提示词 | `ctx.systemPrompt.section` / `context` | 用 section 承载不能随压缩丢失的决策规则（caption 的收口规则、pua 的纪律） | 不自己拼 system prompt，不假设消息顺序 |
 | 命令 | `ctx.commands.register` | 13 条命令的声明、输入提示、回执文案 | 不注册工具：模型不该在写代码时"顺手"触发审查 |
-| 工具白名单 | `ctx.tools.get` / `restrict` | `SURFACE` 一张表声明工具、可写路径、派工、技能；子 agent 用 `allow` 掩码 | 不靠人格文字约束能写哪里——文字是建议，掩码是边界 |
+| 工具白名单 | `ctx.tools.get` / `restrict` | `SURFACE` 一张表声明工具、可写路径、派工、技能；**隔离子 agent** 用 `allow` 掩码 | 只对派出去的孩子成立，而且只掩**继承层**：孩子在自身 scope 注册的工具（CUA、按需加载的 MCP）仍可见。in-session 角色没有掩码，`writes`/`spawns` 只是文案——所以"只读"在会话内是纪律，不是边界 |
 | 会话日志 / 压缩 | 宿主 session log + `compaction` | 只写三个东西：跨会话的 journal 记录、仓库里的台账、`docs/` 下的交付文档 | 不接管会话事件，不做自己的上下文裁剪 |
-| 审批 / 权限 | `ctx.approval` + 会话的 permission 设置 | 无（只读角色的工具面里根本没有写器和 shell） | 不自己实现确认流程 |
+| 审批 / 权限 | `ctx.approval` + 会话的 permission 设置 | 无（只读角色的工具面里根本没有写器和 shell） | 不自己实现确认流程。但要说清一条：`ctx.subprocess.spawn` 是**裸进程接缝，不过审批**（审批只在工具管线里，`bash` 也只有沙盒升级那一步走它），所以 `/sonata-caption gate` 执行的是台账里那行由模型写下的命令——跑它的前提是人敲了这条命令 |
 | 工作树 / 沙盒 | `ctx.worktrees`、sandbox 策略 | 无 | 不实现树的管理。评测用的临时树 helper 放在 `evals/`，因为它在宿主之外跑，且不进 npm 包 |
 | 调度 | `schedule_create` | 只在文档里说明它的保证弱于一个循环需要的（送达 ≠ 干活），并且由人拥有 | 不封装成命令，也不假装它能驱动 caption |
 | i18n | `ctx.get('settings')` 决定 locale | 命令标题、回执、系统提示的文案字典 | `locale/*.json` 只放插件元数据，不放运行时消息 |

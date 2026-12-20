@@ -39,7 +39,14 @@ surface: {
 
 - 每个命令的 spec 都有 `surface`：缺了报红，而不是回落到全工具。
 - `writes: []` 的角色，spec 里不出现 `write` 工具名。
-- `spawns: false` 的角色，运行时拿不到委派工具。
+- `spawns: false` 的**隔离子**（`sub` 路径）拿不到委派工具。
+
+**这张表的执行力度不一样，写 persona 时别混**：
+
+- `writes` 与 in-session 的 `spawns` 是**文案**：`src/surface.js` 只把它们渲染进提示，没有任何代码执行。会话内运行的角色靠纪律，不靠边界。
+- 隔离子 agent 才是真的掩码，而且只掩**继承层**：`ctx.tools.restrict({allow})` 会让"没列出的继承工具"消失，但孩子在**自己 scope** 里注册的工具（CUA、按需加载的 MCP）仍然可见。所以"只读、无 shell"的准确说法是"继承层里没有写器和 shell"。
+- `allow` 里每个名字必须是孩子**继承到**的工具；点名一个继承不到的名字会让 `restrict` 抛错（`deny` 可以点名任何名字）。
+- 子 agent 的 scope 是**独立根**（`createScope(loopCtx, this)`，不传 parent），父 scope 的注册不下传——所以给孩子的掩码要在孩子自己的 `agent.ctx` 上做，别在父上做。
 - 写盘测试：在临时目录里跑一次，确认它只能写到声明的前缀内。
 - `role-report.mjs` 打印每个角色的 `tools` / `writes` / `spawns`，未声明的标红。
 
@@ -47,7 +54,7 @@ surface: {
 
 早期这个文件写的是"没有证据说明子代理能被限定到某几个技能，所以 `skills` 只能当建议"。**现在不是了。**
 
-宿主的技能注册表是分层 registry：`register()` 把技能归到**调用它的那个 context 的 scope**，读的时候按 `scope` 合并"全局层 + 该 scope 的链"。每个 agent 有自己的 minted scope（`agent/created` 时由 loop 铸造），所以：
+宿主的技能注册表是分层 registry：`register()` 把技能归到**调用它的那个 context 的 scope**，读的时候按 `scope` 合并"全局层 + 该 scope 的链"。每个 agent 有自己的 scope（AgentLoop 构造时 `createScope(loopCtx, this)`，不传 parent），所以：
 
 - `agent.ctx.skills.register(...)` → 只对这个 agent 可见，随它的 scope 一起销毁；
 - 插件 `apply()` 里 register → 落到全局层，所有会话都看得见（**不要这么做**）。

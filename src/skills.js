@@ -105,14 +105,20 @@ export function discoverSkills(directory) {
   })
 }
 
-/** One registration payload. `source: 'custom'` is the host's label for a plugin-provided skill. */
+/**
+ * One registration payload.
+ *
+ * `source` is required by the host's type but only labels *where the file came from*: `custom` is
+ * the `customSkillDirs` root, and a runtime registration is `runtime`. Using `custom` here would
+ * file a plugin-provided skill under the wrong precedence tier when the host merges layers.
+ */
 function registration(skill) {
   return {
     name: skill.name,
     description: skill.description,
     ...(skill.whenToUse ? { whenToUse: skill.whenToUse } : {}),
     content: skill.content,
-    source: 'custom',
+    source: 'runtime',
     path: skill.path,
     resourceBase: { kind: 'directory', path: skill.directory },
     invocation: {
