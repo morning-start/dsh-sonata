@@ -330,7 +330,14 @@ export function resolveLocale(value) {
   return hit ?? 'en'
 }
 
-/** Read `locale.preference` from the host settings service, if it is there. */
+/**
+ * Read `locale.preference` from the host settings service, if it is there.
+ *
+ * `describe()` keys its forms by **profile entry id** (`ns: entry.options.id`), not by a
+ * plugin-declared namespace — and the shipped composition mounts the locale plugin as
+ * `- id: locale` (`dsh-web-app/cordis.patch.yml`). A profile that renames that entry is the one
+ * case where this read silently falls back, so the fallback stays visible rather than guessed.
+ */
 export function readHostLocale(ctx, fallback) {
   try {
     const settings = ctx.get('settings')

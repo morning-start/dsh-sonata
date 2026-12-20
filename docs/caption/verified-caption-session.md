@@ -36,13 +36,19 @@ Host 级探针行 + 一个会话：
 
 所以这处修复在两个版本上各有意义：0.2 上防崩溃，0.3 上防重复堆叠（插件仍然先 dispose 再注册，保证提示里只有一份规则）。
 
-## 当时以为拿到的结论：预设内挂载"不生效"——**这条要改写**
+## 当时以为拿到的结论：预设内挂载"不生效"——**这条已被文档与源码推翻**
 
 当时的观察：把 sonata 行追加到 `preset-standard` 末尾时，会话命令面只剩 `compact / feedback / goal / permission / plan`；Host 级挂载时 13 条全在。
 
-**源码不支持把它当契约结论。** 命令按调用 ctx 的 scope 落层，预设里插件的 scope 键就是那次 preset generation，而每个该预设的 agent 把自己的 scope 绑到这个 generation（`dsh-agent-preset-registry/src/index.ts:309`），`list(agent)` 沿链合并（`dsh-commands/src/index.ts:470-472`）——按源码，预设内注册的命令对该预设 agent **应当可见**。只剩下五种可能：那一行没被加载、包名/入口写错、`engines.dsh` 不满足、被 `skipping` 掉、或观察发生在另一个 profile。
+**这条不能当契约结论。** 官方文档与源码两边一致：
 
-结论保留的部分：本插件是命令行工具箱，不属于某一个预设，`dsh_plugin_check` 的 `patch-scope` 警告**不应采纳**——这一条理由是设计取舍，与可见性无关。可见性那条：**未确认**，下次复现要先看启动输出有没有 `skipping`，再看 `ctx.commands.list(agent)` 的落层。
+- 「插件注册继承 preset scope，**Agent scope 的父链接决定可见性**」（`dsh-agent-preset-registry/README.zh.md:56`）；
+- `ctx.commands.register`：「Plain-context definitions are global; definitions registered through a command-injected child of an agent context shadow globals for that agent.」（`docs/subsystems/commands.zh.md` 的 Cordis API 段）；
+- `list(agent)` 沿 agent 的 scope 链合并、近者覆盖（`dsh-commands/src/index.ts:470-472`），而每个 agent 的 scope 绑到自己的 preset generation（`dsh-agent-preset-registry/src/index.ts:309`）。
+
+所以预设内挂载**对该预设的 agent 可见**。那次只剩 5 条，成因在别处，按概率排：那一行没被加载（`skipping` / `engines.dsh` 不满足）、包名或入口写错、YAML 嵌套位置错、观察发生在另一个 profile，**或 realm 不匹配**——「预设的服务提供方与消费方必须共享同一个 `cordis:group` 隔离 realm；组外的普通 Context 查找（**包括 `agent.ctx`**）仍选择 Host realm」（同 README `:58`）。最后这条最容易伪装成"命令没注册"。
+
+保留的部分：本插件是命令行工具箱，**该覆盖全部会话**，所以挂 Host 级；`dsh_plugin_check` 的 `patch-scope` 警告不应采纳——理由是覆盖面，不是"预设内看不见"。
 
 ## 历史：为什么早先没验到
 

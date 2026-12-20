@@ -199,7 +199,7 @@ node evals/score.mjs --case 03-shared-retry-counter --report tmp/eval/03/with/re
 3. **核对实际用到的契约，而不是只看名字还在**。已经踩过的：`TextBlock` 只有 `type` 和 `text`（不要给它加"数据位"）；`systemPrompt.section` 同名重复**不抛错**，同 scope 内最新注册胜出（`context()` 才抛）；`subagents` 的 `childId` 要求 provider `continuable`；`restrict` 只掩继承层，agent 自己 scope 注册的工具仍在。每条都在 `docs/dsh-capabilities.md` 里带出处，升级后逐条复查。
 4. **在真宿主里验到命令真的跑**。`npm test` 绿只证明插件自己的代码自洽。最低证据是：命令出现在会话命令面（`ctx.commands.list(agent)`）、执行一次拿到 `kind: success` 与正常回执。做法见 `docs/caption/verified-caption-session.md`（沙盒 + Host 级探针 + `session/create`）。
 
-两条边界：**不要为了通过兼容检查去申请版本豁免**——那是把风险转嫁给用户，正确做法是修范围或修代码；**不要因为 `dsh_plugin_check` 的 `patch-scope` 警告就把本插件塞进某个预设**——本插件是 Host 级工具。注意：早先记录过"预设内挂载时命令面看不到这些命令"，按 0.3.0-rc.4 的源码，命令按调用 ctx 的 scope 落层、预设 agent 的 scope 绑定到该 generation，**与那条观察不符**；真要复现先确认是挂载失败还是清单没加载，别把它当契约结论。
+两条边界：**不要为了通过兼容检查去申请版本豁免**——那是把风险转嫁给用户，正确做法是修范围或修代码；**不要因为 `dsh_plugin_check` 的 `patch-scope` 警告就把本插件塞进某个预设**——本插件是 Host 级工具，理由是该覆盖全部会话，不是"预设内看不见"。后者已核实：预设内注册会落 preset scope，**该预设的 agent 通过父链接看得见**（`dsh-agent-preset-registry/README.zh.md:56`），Host 级落全局。早先那次"只剩 5 条"的观察不再是契约结论，成因见 `docs/caption/verified-caption-session.md` 列的五种（含 realm 不共享）。
 
 ## 不要做
 

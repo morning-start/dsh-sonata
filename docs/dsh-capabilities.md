@@ -65,7 +65,7 @@
 
 | 事实 | 出处 |
 | --- | --- |
-| 分层 registry：`register(skill)` 落到**调用 ctx 的 scope 层**，无 scope 落 global；读时合并 global + 该 scope 链，近层同名直接胜出 | `dsh-skill/src/index.ts:363-373, 460-481` |
+| 分层 registry：`register(skill)` 落到**调用 ctx 的 scope 层**，无 scope 落 global；读时合并 global + 该 scope 链，**近层同名直接胜出**；同一层内重名按 `rank` → 提供方顺序 → 本地顺序定优先级（宿主行与 repository 插件落全局层） | `dsh-skill/src/index.ts:363-373, 460-481`；`docs/subsystems/skills.zh.md` 的"分层与优先级"段 |
 | 必填 `name/description/content/source`，`provider` 缺省 `runtime`，`invocation` 缺省全 true；同层同名 runtime 注册 first-wins + 警告 + no-op disposer | `src/index.ts:103-108, 451-467` |
 | `SkillViewOptions = {scope?, cwd?, host?, signal?}`；`scope: agent` 才合并该 agent 的链 | `src/index.ts:130-133` |
 | `skill` 工具与技能目录都用 `scope: agent` 读（`lookupFor`） | `dsh-tool-skill/src/index.ts:96-103` |
@@ -122,7 +122,7 @@
 | `ctx.subprocess` | `spawn(spec{argv, cwd, stdio, graceMs, signal?, env?})`：argv[0] 是程序，**不经 shell**，stdio 三路都要显式给；`done` 只给 exitCode/signal。**不过审批**（`dsh-subprocess/src/index.ts:140-169`） | `src/gate.js` 跑台账里的门禁命令。审批只在工具管线里（`bash` 只有沙盒升级那一步走 `ctx.approval`） |
 | `ctx.worktrees` | `create/enter/exit/restore`，全部通过 `workingDirectory.set` 搬动**会话工作目录** | 不使用。评测的临时树 helper 在 `evals/worktree.js`，它在宿主之外跑 |
 | `ctx.approval` | 一次性决策，要求 open turn，无 answerer 时 fail-closed（`dsh-user-approval/README.md:12, 53`） | 不使用 |
-| `ctx.settings` | Host 侧唯一读法是 `describe()`（数组，`ns` = profile 条目 id，值在 `.value.preference`）（`dsh-settings/src/index.ts:304-334`） | `src/i18n.js` 读 locale，读不到回落 `zh` |
+| `ctx.settings` | Host 侧唯一读法是 `describe()`：数组，**`ns` 是 profile 条目 id**（`ns: entry.options.id`，`dsh-settings/src/index.ts:304-334`；文档同义："表单命名空间是当前 profile 中可唯一定位条目的本地 id"）。语言偏好在 `.value.preference` | `src/i18n.js` 读 locale，读不到回落 `zh`。随包组合里这一行的 id 就是 `locale`（`dsh-web-app/cordis.patch.yml` 的 `- id: locale`），所以今天读得到；**profile 若把这条改成别的 id，读取会静默回落**——这是唯一可能失效的方式 |
 | `locale/*.json` | 插件元数据（title/description），由 app-boot 的 package-meta 与 plugin-detail 读（`dsh-app-boot/src/package-meta.ts:128`） | 只放元数据，**不放运行时消息**（那些在 `src/i18n.js`） |
 | `ctx.schedule` | 只保证**入队**：送进目标 session 收件箱；不保证恰好一次；Host 不在时不投递；重启只补最近一次错过；被委派的子 agent 调用一律拒绝 | 不封装成命令；`schedule_create` 由人用，文档说清保证弱在哪 |
 
@@ -166,6 +166,17 @@
 
 ## 六、本插件由此守的硬约束
 
+### 挂载位置决定可见性（预设 vs Host）
+
+原文两处，合起来才是全貌：
+
+- `ctx.commands` 的 `register`：「Plain-context definitions are global; definitions registered through a command-injected child of an agent context shadow globals for that agent.」（`docs/subsystems/commands.zh.md` 的 Cordis API 段）
+- `dsh-agent-preset-registry`：「插件注册继承 preset scope，**Agent scope 的父链接决定可见性**」（`README.zh.md:56`）。
+
+所以：Host 级挂载 → 全局，所有 agent 可见；预设内挂载 → 落 preset scope，**该预设的 agent 通过父链接看得见**，其他预设看不见。两者都是有效的组合方式，区别只在覆盖面。
+
+一条容易被忽略的约束：**preset 的服务提供方与消费方必须共享同一个 `cordis:group` 隔离 realm**；条目局部隔离不沿 agent 注册 scope 传播，组外的查找（**包括 `agent.ctx`**）仍选 Host realm（`:58`）。把插件塞进预设却查不到宿主服务时，先看 realm，而不是先怀疑注册。
+
 1. **不用 `ctx.foo` 直接取可选服务**，一律 `ctx.get('foo')`，否则宿主缺服务时整包不加载。
 2. **不注册工具**（`ctx.tools.register` 一次都没有），只用 `restrict` 收窄孩子。
 3. **消息一律用 `userMessage()`**，`source.kind` 用插件自己的名字，绝不冒充 `user`。
@@ -179,7 +190,19 @@
 
 ## 七、怎么重新核实
 
-装的是 Desktop 打包版时，原生工具进不去 `app.asar`；用宿主自己的 Electron 当 node 读：
+**先读官方文档**，安装版自带一整套，中英成对：
+
+| 位置 | 讲什么 |
+| --- | --- |
+| `$DSH_INSTALL_DIR/docs/subsystems/<x>.zh.md` | 每个子系统一页：`commands` / `tools` / `skills` / `system-prompt` / `goal` / `subagent` / `settings` / `session` / `scope` / `subprocess` / `sandbox` / `approval` / `schedule` / `workflow` … 每页结尾是**从源码生成的 Cordis API** 段，带类型等价块 |
+| `$DSH_INSTALL_DIR/docs/agent-lifecycle.zh.md` | agent 的创建、回合、步、事件顺序 |
+| `$DSH_INSTALL_DIR/docs/capability-seams.md` | 哪些能力是"接缝"（可替换的 seam）而不是服务 |
+| `$DSH_INSTALL_DIR/docs/cordis-*` | 作用域、事件分发模式、fiber 生命周期 |
+| 各包自己的 `README.md` / `README.zh.md` | 行为说明与限制；源码在 `src/` |
+
+文档给行为、源码给签名与校验，**两边不一致时以源码为准**，并把这一页改掉。
+
+装的是 Desktop 打包版时，原生工具进不去 `app.asar`；用宿主自己的 Electron 当 node 读（文档也能这样读，`docs/` 就在 `$DSH_INSTALL_DIR` 下面）：
 
 ```powershell
 @'
