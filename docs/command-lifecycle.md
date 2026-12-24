@@ -110,3 +110,39 @@ shape 是**文档事实**（记在命令表与本节），不写进代码；fami
 
 - `evals/run.mjs` 的生命周期测试：`familyOf` 的四种判定、`canTransition` 的合法/非法迁移、`statusOf` 的每个分支、`cancelAction` 的四种动作、源码里 `state:` 字面量只能来自 `STATE`。
 - 删除或改名 `STATE` 里任何一项而不改上述测试 → `npm test` 红。
+- 行为层的证据（失败 / 取消两条路径在 0.3.0-rc.4 真宿主里跑出来的状态与回执）见 §8。
+
+## 8. 真宿主验证（2026-12-24，DSH 0.3.0-rc.4）
+
+环境：沙盒 profile `sb-upgrade03`（Host 级挂载 sonata 包、`link:` 指向本仓库），DSH_HOME 在系统临时目录。
+会话由 Host 级探针经 `ctx.sessionController.create({ cwd })` 创建（与 Web UI 的 `session/create` 同一个控制器），
+在 `agent/created` 拿到 agent 后调 `ctx.commands.execute(agent, line, [], signal)`。
+模型网关被一层 `--patch` 覆盖成指向死端口（`127.0.0.1:9`）——只改沙盒配置，不动产品代码——让隔离子代理必然传输失败。
+
+**失败路径**（`/sonata-ask what changed?` → `isolated`）：
+
+| 时刻 (UTC) | 事件 |
+| --- | --- |
+| 03:12:06.408 | `execute` 回执 `kind: success`：「已交给独立子 agent，范围：what changed?；完成后结果会作为一条消息发回。」 |
+| 03:12:06.407 | journal：`state: running`，`command: ask`，`mode: dry-run` |
+| 03:12:22.571 | journal：`state: failed`，`result: 子 agent 没有返回报告。 (error — Subagent failure (code: TRANSPORT))` |
+| 03:12:22.831 | `/sonata-status`：「上一次任务失败了：what changed? · dry-run」+ 上面那段原因 |
+| 03:12:22.904 | `/sonata-cancel`：「没有正在运行的代码工具箱任务。」 |
+
+**取消路径**（同一条命令，`/sonata-cancel` 打在运行中）：
+
+| 时刻 (UTC) | 事件 |
+| --- | --- |
+| 03:13:52.749 | journal：`state: running` |
+| 03:13:53.059 | `/sonata-cancel` →「已请求取消。」 |
+| 03:13:54.119 | `/sonata-status` →「正在运行：旁路问一句，不动主任务」（槽还在，如实回答） |
+| 03:14:08.816 | `/sonata-status` →「上次任务有启动记录但没有完成报告，可以重新运行。」（槽已释放） |
+| 03:14:08.817 | journal 仍是 `running`，`result` 为空——abort 不写 `failed` |
+| 03:14:08.853 | `/sonata-cancel` →「有一条启动记录但没有活着的运行（进程重启过或那次运行已经结束），没有可取消的东西…」 |
+
+两条结论：
+
+- 失败与取消在真宿主里走的是契约写的那两条不同的路：失败写 `failed` + 原因，取消留在 `running` 由 `statusOf` 读成 `interrupted`。
+- **取消不是瞬时的。** 这轮里子代理正卡在传输重试，`/sonata-cancel` 立刻回了「已请求取消」，但槽到约 16 秒后才释放（与那次传输失败的时刻吻合）。期间 `/sonata-status` 仍说「正在运行」——这是槽还在时的正确回答，不是状态错。要瞬时杀掉一个卡在网络重试上的子代理，得宿主支持（我们只拿着 `AbortSignal`，传播到那次请求是运行时的责任）。
+
+探针脚本（`tmp/probe-plugin/index.js`、`tmp/lifecycle-fail.patch.yml`、两份 JSONL 日志）留在 `tmp/`，不提交。

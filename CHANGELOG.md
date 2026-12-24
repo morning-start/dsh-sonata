@@ -18,6 +18,8 @@
 
 
 - **命令生命周期抽成契约。** 新增 `docs/command-lifecycle.md`（叙述）与 `src/lifecycle.js`（数据）：两个轴分开——交互形态 `shape`（`once` / `dialogue` / `loop` / `query`，回答'占用人几轮'）与运行族 `family`（`protocol` / `inline` / `isolated` / `sync`，回答'谁干活、能不能停'），再往下是记录状态 `STATE`（`installed` / `submitted` / `running` / `finished` / `failed` / `done`）。`familyOf(spec, {sub})` 是唯一判定入口；`canTransition` 只允许 `isolated` 里的 `running → finished | failed`；`/sonata-status` 改走 `statusOf(record)`、`/sonata-cancel` 改走 `cancelAction({hasSlot, record})`；所有 journal 状态字面量改成 `STATE.*`，测试扫源码禁止再写字面量。顺带补上一个缺口：隔离运行失败（非 abort）现在写 `failed` 并带原因，`/sonata-status` 会明说'上一次任务失败了'，不再留下一条 `running` 记录被当成 interrupted。`AGENTS.md` 的「生命周期」一栏改用契约里的四个词。
+- **生命周期在真宿主里走通了两条路。** 在沙盒 sb-upgrade03（DSH 0.3.0-rc.4）用 Host 级探针经 `ctx.sessionController.create` 造会话、`ctx.commands.execute` 调命令，模型网关用 `--patch` 覆盖到死端口让隔离运行必失败：`/sonata-ask` 先写 `running`（03:12:06Z），14 秒后写 `failed` 并带 `Subagent failure (code: TRANSPORT)`，`/sonata-status` 说「上一次任务失败了：…」，`/sonata-cancel` 说没有在跑的任务。另跑取消路径：`/sonata-cancel` 立刻回「已请求取消」，但槽到约 16 秒后才释放（子代理当时卡在传输重试上）——期间 status 仍说「正在运行」，释放后 journal 停在 `running`、status 读成 interrupted、再次 cancel 说 stale。两条都写进 `docs/command-lifecycle.md` §8。
+
 
 ## 1.1.0 — 2026-12-17
 
