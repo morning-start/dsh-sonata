@@ -228,6 +228,8 @@ agents/pua/
 
 `/sonata-caption <任务>` 是这套东西里唯一不 spawn 的命令，因为它的对象不是一次检查，而是**一次长任务的进行方式**。
 
+它自己不 spawn，但把会话里的**智能体团队协作**开关打开（`ctx.agentTeams.setEnabled(rootAgent, true)`，与模型菜单里那个开关是同一个、同一个持久化的会话选择；`captionTeam: false` 可关掉这一步）：整棵子代理树的 `team_task_*` 共享任务板工具随之可用，模型按计划用 `subagent` 派出去的队友能在同一块板上认领/完成并互相 `send_message`。标准 `subagent`/`wait_agent` 本来就不需要这个开关；Team 只是多给任务板，不建隔离目录、不自动释放 owner。
+
 它注入的不是一张清单，而是六个阶段，**每个阶段都带一个「不该硬推」时的出口**：
 
 1. **方案** — 改什么、改哪、为什么这样改、不做什么。方案说不清就停：问两三个能定的问题，或者指出该先用哪条命令——需求本身还没定 → `/sonata-product`；问「现在到底有什么」→ `/sonata-audit`——并说明你会怎么走。**说不清的任务不写台账。**
@@ -544,6 +546,7 @@ node evals/score.mjs --case 01-null-header --report tmp/eval/01/with/report.txt
 | `designDirectory` | design 文档目录，相对路径按项目根解析 | `<项目>/docs/design` |
 | `runTimeoutMinutes` | `sub` 运行超过这么久就释放占用（卡在审批上时不会永久阻塞） | `30`，`0` 表示不限制 |
 | `planMaxAgeMinutes` | `report` 出的方案在这段时间内仍可被下一次执行沿用 | `60`，`0` 表示不限制 |
+| `captionTeam` | `/sonata-caption` 安装时是否把本会话的**智能体团队协作**开关打开（给整棵子代理树开 Team 任务板工具）；`false` 就不碰这个开关 | `true` |
 
 写错不会拖到运行时：相对路径、空模型名、非法分钟数在插件加载时直接报错。
 

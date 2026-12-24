@@ -92,7 +92,7 @@ shape 是**文档事实**（记在命令表与本节），不写进代码；fami
 | `/sonata-pua` | `once` | `inject` | `protocol` | `installed` |
 | `/sonata-spec` | `dialogue` | `inject` | `protocol` | `installed` |
 | `/sonata-product` | `dialogue` | `inject` | `protocol` | `installed` |
-| `/sonata-caption` | `loop` | `inject` | `protocol` | `installed`（进度看台账 `runPhase`） |
+| `/sonata-caption` | `loop` | `inject` | `protocol` | `installed`（进度看台账 `runPhase`）；另把会话的 Team 开关打开（`ctx.agentTeams`），不改变 family/state |
 | `/sonata-correct` | `once` | `inject` | `protocol` | `installed` |
 | `/sonata-status` `/sonata-cancel` | `query` | `local` | `sync` | 无记录，立即回答 |
 | `/sonata-caption gate …`（caption 的子操作） | — | 无 `kind` | 插件侧同步操作 | `done` |

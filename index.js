@@ -122,6 +122,32 @@ export function apply(ctx, config = {}) {
 
   const localeNow = () => forcedLocale ?? readHostLocale(ctx, fallbackLocale)
 
+  /**
+   * The session's Agent Teams switch, through the same service the model menu's toggle calls.
+   *
+   * `ctx.agentTeams.setEnabled(rootAgent, true)` appends the same `team/mode` event the menu
+   * appends and flushes the session — the choice shows in the menu and survives a reload. Only
+   * a root agent may change it (`TEAM_LEAD_REQUIRED` otherwise). A host whose composition does
+   * not mount the Team packages simply has no service; caption then runs without Team tools.
+   */
+  const enableTeam = async (agent) => {
+    if (config.captionTeam === false) return undefined
+    let teams
+    try {
+      teams = typeof ctx.get === 'function' ? ctx.get('agentTeams') : undefined
+    } catch {
+      return undefined
+    }
+    if (!teams || typeof teams.setEnabled !== 'function') return undefined
+    try {
+      if (typeof teams.isEnabled === 'function' && teams.isEnabled(agent)) return 'already'
+      await teams.setEnabled(agent, true)
+      return 'enabled'
+    } catch (error) {
+      return { failed: error instanceof Error ? error.message : String(error) }
+    }
+  }
+
   /** Where the caption ledger lives: relative to the project, or an absolute override. */
   const ledgerDirectory = (cwd) => {
     if (config.ledgerDirectory) {
@@ -292,6 +318,7 @@ export function apply(ctx, config = {}) {
      */
     subprocess: typeof ctx.get === 'function' ? ctx.get('subprocess') : undefined,
     goalRounds: config.goalRounds === undefined ? 8 : Number(config.goalRounds),
+    enableTeam,
     localeNow,
     ledgerDirectory,
     cwdOf,
@@ -541,6 +568,9 @@ export function apply(ctx, config = {}) {
       persona: personas.caption,
       // The plan lives in the ledger; this makes the todo list its projection each round.
       installSync: true,
+      // A caption run coordinates parallel subagents; turn the session's Agent Teams switch on
+      // (the same per-session switch the model menu shows) so the shared task board exists.
+      team: true,
       // The two decisions a caption run makes about itself go into a system section as well as
       // the steered message: a long session compacts the message away, and losing these two
       // rules looks exactly like "it never opens a goal and never splits the work".

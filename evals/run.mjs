@@ -2794,6 +2794,86 @@ test('lifecycle: every journal state literal comes from STATE', () => {
   assert(known.has(failure.state), 'the state is a contract state')
 })
 
+
+// ---------------------------------------------------------------------------
+// caption: the Agent Teams switch (ctx.agentTeams.setEnabled)
+// ---------------------------------------------------------------------------
+
+await testAsync('caption: turns the Agent Teams switch on through the host service', async () => {
+  const store = join(ROOT, 'tmp', 'caption-team')
+  rmSync(store, { recursive: true, force: true })
+  const calls = []
+  const teams = {
+    isEnabled: () => false,
+    setEnabled: async (agent, enabled) => { calls.push([agent.id, enabled]) },
+  }
+  const registered = []
+  apply({
+    effect: () => () => {},
+    get: (key) => (key === 'agentTeams' ? teams : undefined),
+    on: () => () => {},
+    commands: { register: (definition) => registered.push(definition) },
+  }, { reportDirectory: store })
+  const definition = registered.find((entry) => entry.name === 'sonata-caption')
+  const agent = { id: 'agent-team', session: { id: 'session-team', header: { cwd: join(ROOT, 'tmp') } }, steer: () => {} }
+
+  const first = await definition.handler({ agent, rawInput: 'make the export work' })
+  assertEqual(first.kind, 'success', 'kind')
+  assertEqual(calls.length, 1, 'setEnabled is called once')
+  assertEqual(calls[0][1], true, 'it is switched on')
+  assert(first.text.includes('智能体团队协作'), 'the receipt says so: ' + first.text)
+
+  teams.isEnabled = () => true
+  const second = await definition.handler({ agent, rawInput: 'make the export work' })
+  assertEqual(calls.length, 1, 'an already-on session is not toggled again')
+  assert(second.text.includes('已开启'), 'and the receipt names the existing state')
+  rmSync(store, { recursive: true, force: true })
+})
+
+await testAsync('caption: a refused Team switch is reported, not fatal', async () => {
+  const store = join(ROOT, 'tmp', 'caption-team-fail')
+  rmSync(store, { recursive: true, force: true })
+  const teams = {
+    isEnabled: () => false,
+    setEnabled: async () => { throw new Error('change Team mode from the root Session') },
+  }
+  const registered = []
+  apply({
+    effect: () => () => {},
+    get: (key) => (key === 'agentTeams' ? teams : undefined),
+    on: () => () => {},
+    commands: { register: (definition) => registered.push(definition) },
+  }, { reportDirectory: store })
+  const definition = registered.find((entry) => entry.name === 'sonata-caption')
+  const agent = { id: 'agent-team-fail', session: { id: 'session-team-fail', header: { cwd: join(ROOT, 'tmp') } }, steer: () => {} }
+  const result = await definition.handler({ agent, rawInput: 'make the export work' })
+  assertEqual(result.kind, 'success', 'the command still settles success')
+  assert(result.text.includes('智能体团队协作没能开启'), 'and says the switch was refused')
+  assert(result.text.includes('root Session'), 'with the host reason')
+  rmSync(store, { recursive: true, force: true })
+})
+
+await testAsync('caption: captionTeam:false leaves the session Team switch alone', async () => {
+  const store = join(ROOT, 'tmp', 'caption-team-off')
+  rmSync(store, { recursive: true, force: true })
+  let called = 0
+  const teams = { isEnabled: () => false, setEnabled: async () => { called += 1 } }
+  const registered = []
+  apply({
+    effect: () => () => {},
+    get: (key) => (key === 'agentTeams' ? teams : undefined),
+    on: () => () => {},
+    commands: { register: (definition) => registered.push(definition) },
+  }, { reportDirectory: store, captionTeam: false })
+  const definition = registered.find((entry) => entry.name === 'sonata-caption')
+  const agent = { id: 'agent-team-off', session: { id: 'session-team-off', header: { cwd: join(ROOT, 'tmp') } }, steer: () => {} }
+  const result = await definition.handler({ agent, rawInput: 'make the export work' })
+  assertEqual(result.kind, 'success', 'kind')
+  assertEqual(called, 0, 'setEnabled is never called')
+  assert(!result.text.includes('智能体团队协作'), 'and the receipt stays silent about Team')
+  rmSync(store, { recursive: true, force: true })
+})
+
 console.log(`\n${passed} passed, ${failures.length} failed`)
 if (failures.length) {
   console.log('\nFailures:')

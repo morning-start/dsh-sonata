@@ -100,6 +100,22 @@ export class SessionCommand {
   }
 
   /**
+   * Turn the session's Agent Teams switch on, through the host service the menu uses.
+   *
+   * Returns what the receipt should say: `'enabled'` (just switched), `'already'` (was on),
+   * `{ failed: reason }` (the host refused, e.g. called from a non-root agent), or `undefined`
+   * for a host without the service. Never throws: the caption protocol is already delivered.
+   */
+  async enableTeam(agent) {
+    try {
+      if (typeof this.host.enableTeam !== 'function') return undefined
+      return await this.host.enableTeam(agent)
+    } catch (error) {
+      return { failed: error instanceof Error ? error.message : String(error) }
+    }
+  }
+
+  /**
    * Mount the role's skills on one agent, replacing whatever that agent had mounted.
    *
    * Never throws: a host without `ctx.skills`, a reserved name, a folder that moved — all of them
@@ -162,9 +178,14 @@ export class SessionCommand {
     // worth losing the delivery over: report a degraded command instead.
     let noteInstalled = false
     let goalOpened = false
+    let team
     try {
       noteInstalled = this.installSystemNote(agent, { installed })
       goalOpened = this.armGoal(agent, { rawInput })
+      // Only the commands whose spec asks for it (caption) switch the session's Agent Teams
+      // mode on. The host exposes that switch as a per-root-session service, so the plugin
+      // plays the same part the Web UI toggle does — it does not invent a second switch.
+      team = spec.team ? await this.enableTeam(agent) : undefined
     } catch {
       /* the protocol is already in the message; the two carriers are extra */
     }
@@ -190,10 +211,15 @@ export class SessionCommand {
       ? t('cmd.skillsMounted').replace('{names}', mount.mounted.join(', '))
       : ''
     const syncing = sync?.installed ? t('cmd.syncOn') : ''
+    // What the person can see about the Team switch: only a change or an existing "on" is worth
+    // a sentence. A host without the service stays silent; a refused switch says so.
+    const teamText = team === 'enabled' ? t('cmd.teamOn')
+      : team === 'already' ? t('cmd.teamAlready')
+        : team?.failed ? t('cmd.teamFailed').replace('{reason}', team.failed) : ''
     return {
       kind: 'success',
       text: (installed ? spec.receipt(rawInput, t, true, agent) : spec.receipt(rawInput, t, false, agent))
-        + carrier + goal + skills + syncing,
+        + carrier + goal + skills + syncing + teamText,
     }
   }
 

@@ -95,6 +95,23 @@
 
 **本插件**：命令替用户开、改写、关闭目标（`src/command.js` 的 `armGoal`、`src/caption-sync.js` 的 `closeGoalIfClosed`）——它和人类面向的 `/goal` 站在同一侧。顺序是**先 edit 再 resume**（edit 不看阶段），额度用尽则 `clear` + `create` 换一份新预算。我们的消息带自己的 `source.kind`，所以**工具层眼里不是人类回合**：这不是宿主禁止插件，是我们不让插件写的文字冒称用户的话。
 
+### `ctx.agentTeams`（`dsh-agent-team`、`dsh-tool-agent-team`；基础 bundle 自带）
+
+| 事实 | 出处 |
+| --- | --- |
+| 服务键 `agentTeams`（`TeamService extends TypertRemoteService`）；`static inject = ['agents','sessions','sessionPersistence','sessionProjections','subagents']` | `dsh-agent-team/src/index.ts:46-61` |
+| `isEnabled(caller): boolean` —— 读**调用者所属 subagent 树的根会话**上的选择 | `src/index.ts:94-97` |
+| `setEnabled(agent, enabled, signal?)` —— **只有根能改**：子代理调用抛 `TEAM_LEAD_REQUIRED`（`change Team mode from the root Session`）；它追加 `team/mode` 到根 session 再 `sessions.flush`；返回即生效，落盘失败会抛（已追加的选择仍有效） | `src/index.ts:111-118` |
+| 配置 `maxTasks`（默认 256）、`defaultEnabled`（默认 `false`）：`defaultEnabled` 只在**首次模型步骤之前**的 `agent/created`（`source==='startup'` 且 `origin!=='subagent'`）对**没有已有选择**的根生效；恢复会话永不套用默认 | `src/index.ts:49-52, 79-86`；`README.zh.md:30` |
+| Team 模式**只**给整棵树（根+后代）开四个任务板工具 `team_task_create/list/get/update` 与动态 `team:policy` 提示段；标准 `subagent` / `subagent_fork` / `send_message` / `list_agents` / `wait_agent` **不需要 Team 模式**。关闭只撤工具与提示，不杀子代理、不删任务 | `dsh-tool-agent-team/README.zh.md:12-28, 92-96` |
+| 切换不等排队任务：已经进入执行的操作继续完成；还没开始的操作按开始时的模式判（仍关就拒）；重新打开可继续 | `dsh-agent-team/README.zh.md:32` |
+| Team **不**建隔离子工作目录、不跨进程协调、不自动释放 owner；`writeScopes` 只是重叠提示，可被绕过 | `README.zh.md:36-38, 195-197` |
+| `/team on|off` 已移除（0.2.1-rc.3）：菜单走 `remote.agentTeams.setEnabled(rootSessionId, enabled)`，插件走 `ctx.agentTeams.setEnabled(rootAgent, enabled)` | `docs/upgrade-guide/v0.2.1-rc.2/session-team-mode/guide.zh.md`、`...rc.3/team-mode-menu/guide.zh.md` |
+
+**本插件**：`/sonata-caption` 安装时（`spec.team: true`）调 `ctx.agentTeams.setEnabled(agent, true)`（`index.js` 的 `enableTeam`；`config.captionTeam === false` 可关掉这一动作）。已经开着就不重复写 `team/mode`；宿主没有 `agentTeams` 时静默跳过；被拒（例如在子代理里调）回执写明原因、命令照常成功。
+
+**真宿主（2026-12-24，0.3.0-rc.4）**：沙盒 `sb-upgrade03` 里 `/sonata-caption verify team switch` 的回执多了「已开启本会话的智能体团队协作（Team 任务板工具对整棵子代理树开放；同一个开关在模型菜单里也能看到）」，同一会话的 `session.v4.jsonl.zstd` 解出 `{"type":"team/mode","seq":8,"data":{"enabled":true}}`；`/sonata-status` 回「已装入 caption 协议…」、`/sonata-cancel` 回「没有可取消的后台任务…」，都正常。
+
 ### `ctx.systemPrompt`（`dsh-system-prompt`）
 
 | 事实 | 出处 |
@@ -159,7 +176,7 @@
 | --- | --- |
 | `ctx.approval` 做方案审批 | 它给的是"权限请求的一次性许可"；方案需要三种结果与理由，那是 `ask_user_question`。用它会让"批准我的方案"和"批准这条 shell 命令"变成同一件事 |
 | `ctx.actionCards` 做 `/sonata-status` | 卡片是带 verb 的 UI 投影；状态是一行文字 |
-| `ctx.agentTeams` 做 caption 计划 | 那是 Agent Teams 的任务板，按 Lead session 归属；台账是仓库里的文件，能进 diff |
+| `ctx.agentTeams` 做 caption 计划 | 那是 Agent Teams 的任务板，按 Lead session 归属；台账是仓库里的文件，能进 diff。**不等于**「给 caption 开 Team 模式让子代理共用任务板」——那是另一回事，见 `ctx.agentTeams` 一节：开的是团队协作开关，台账仍在文件里 |
 | `ctx.workflowEngine` 做六阶段 | 它是 `workflow` 工具下面的扇出引擎；caption 的阶段是协议，只有**扇出**该用 `workflow` |
 | `ctx.workspaceChanges` 做 scope | 它服务每轮改动的记录；我们的 scope 是"这个分支 vs origin/main"这种跨度 |
 | `todo_write` 与 goal 联动 | 宿主里两者零耦合：`dsh-tool-todo` 不碰 `ctx.goals`，goal round 不生成清单。联动是本插件做的（`src/caption-sync.js`） |
