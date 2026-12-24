@@ -10,20 +10,22 @@ DeepSeek Harness 插件，提供十条命令：`/sonata-review`（审查并修�
 
 十三条命令共用一个外壳（`SessionCommand`），但**不共用同一份契约**。外壳保证的是行为一致：秒回、定范围、失败发说明、写 journal。契约取决于这条命令要解决什么问题——把 caption 的循环套到 review 上，只会多一层空转。
 
+下表「生命周期」一栏的四个取值（`once` / `dialogue` / `loop` / `query`）与运行时状态机（family、state、迁移、取消语义）都在 [docs/command-lifecycle.md](docs/command-lifecycle.md) 里定义，代码侧的唯一来源是 `src/lifecycle.js`。改那一栏或改状态，先改契约。
+
 | 命令 | 解决什么 | 生命周期 | 契约 | 能不能改文件 |
 | --- | --- | --- | --- | --- |
-| `/sonata-review` | 一次判断：这段改动有没有问题，并把它修掉 | 一次性 | 两段式：默认先报告再修（修完必须跑门禁），`report` 只出报告 | 是，默认改 |
-| `/sonata-simplify` | 一次改造：功能不变的前提下简化 | 一次性 | 两段式：`report` 出方案 → 人看过 → 再跑一次执行 | 是，默认写 |
-| `/sonata-scrub` | 一次清理：找出并移除隐私信息 | 一次性 | 同上，报告默认脱敏 | 是，默认写 |
-| `/sonata-audit` | 一次判断：现有能力是「通」还是「看起来有」 | 一次性，只读 | 单段：五态表 + `file:line` + `limitations`，没有 apply 路径 | **否** |
-| `/sonata-merge` | 一次判断：这次合并要不要人定，定哪几处 | 一次性，只读 | 分叉点 → 两侧意图 → 共享文件 base 行号求交 → 方案；冲突集由插件算，模型只判意图 | **否** |
-| `/sonata-ask` | 旁路：主任务跑着时问一句 | 一次性，只读 | 独立子代理 + 工具白名单（`allow: read/grep/glob`，无 shell），只回结论、不进主会话上下文 | **否** |
-| `/sonata-spec` | 把一件已决定的事写成可验收的改动，等人批 | 一次性，多轮澄清 | 读 `docs/spec/specs/` 现状 → 写 `docs/spec/changes/<id>/` 四份文件；delta 三态，change-id 由模型起。**不做取舍、不排优先级**（那是 `/sonata-product`）。`verify <id>` 逐条核对代码，`archive <id>` 合并归档——两者先跑 `src/spec-check.js` 的形状校验 | 只写 `docs/spec/` |
-| `/sonata-caption` | 复杂任务：跨轮、要验证、要台账 | **持续**，多轮多步 | 完整契约：**推目标/判据/计划清单** → **人审** → 逐项执行并原地改清单 → 测试 → 人确认 → 改文档（或改文档流程） | 是，按方案 |
-| `/sonata-product` | 一次设计：把「缺什么」压成带证据的场景与批次 | **持续**，多轮，随人回答推进 | 四张底图 → 场景 → 排序 → 批次表 → **人批**；止于方案，执行交 `/sonata-caption`。**不写 Requirement/Scenario**（那是 `/sonata-spec`） | 只写 `docs/design/`，不写代码 |
-| `/sonata-pua` | 一次注入：给当前会话装纪律 | 一次性，注入即结束 | 无审核环节——它不做事，只改做事的方式 | 否 |
-| `/sonata-status` | 查询：干到哪了 | 只读 | 无 | 否 |
-| `/sonata-cancel` | 中断：停掉正在跑的 | 只读 | 无 | 否 |
+| `/sonata-review` | 一次判断：这段改动有没有问题，并把它修掉 | `once` | 两段式：默认先报告再修（修完必须跑门禁），`report` 只出报告 | 是，默认改 |
+| `/sonata-simplify` | 一次改造：功能不变的前提下简化 | `once` | 两段式：`report` 出方案 → 人看过 → 再跑一次执行 | 是，默认写 |
+| `/sonata-scrub` | 一次清理：找出并移除隐私信息 | `once` | 同上，报告默认脱敏 | 是，默认写 |
+| `/sonata-audit` | 一次判断：现有能力是「通」还是「看起来有」 | `once`（只读） | 单段：五态表 + `file:line` + `limitations`，没有 apply 路径 | **否** |
+| `/sonata-merge` | 一次判断：这次合并要不要人定，定哪几处 | `once`（只读） | 分叉点 → 两侧意图 → 共享文件 base 行号求交 → 方案；冲突集由插件算，模型只判意图 | **否** |
+| `/sonata-ask` | 旁路：主任务跑着时问一句 | `once`（只读） | 独立子代理 + 工具白名单（`allow: read/grep/glob`，无 shell），只回结论、不进主会话上下文 | **否** |
+| `/sonata-spec` | 把一件已决定的事写成可验收的改动，等人批 | `dialogue`（多轮澄清） | 读 `docs/spec/specs/` 现状 → 写 `docs/spec/changes/<id>/` 四份文件；delta 三态，change-id 由模型起。**不做取舍、不排优先级**（那是 `/sonata-product`）。`verify <id>` 逐条核对代码，`archive <id>` 合并归档——两者先跑 `src/spec-check.js` 的形状校验 | 只写 `docs/spec/` |
+| `/sonata-caption` | 复杂任务：跨轮、要验证、要台账 | `loop`（持续，多轮多步） | 完整契约：**推目标/判据/计划清单** → **人审** → 逐项执行并原地改清单 → 测试 → 人确认 → 改文档（或改文档流程） | 是，按方案 |
+| `/sonata-product` | 一次设计：把「缺什么」压成带证据的场景与批次 | `dialogue`（多轮，随人回答推进） | 四张底图 → 场景 → 排序 → 批次表 → **人批**；止于方案，执行交 `/sonata-caption`。**不写 Requirement/Scenario**（那是 `/sonata-spec`） | 只写 `docs/design/`，不写代码 |
+| `/sonata-pua` | 一次注入：给当前会话装纪律 | `once`（注入即结束） | 无审核环节——它不做事，只改做事的方式 | 否 |
+| `/sonata-status` | 查询：干到哪了 | `query`（只读） | 无 | 否 |
+| `/sonata-cancel` | 中断：停掉正在跑的 | `query`（只读） | 无 | 否 |
 
 判据：**只有 caption 需要完整契约**，因为它是唯一要连续跑门禁、唯一有「方案被推翻要回头改」的命令。design 也跨轮，但它跨轮是为了跟人把方案谈清楚，**止于方案**——所以它没有台账，也没有门禁；它的产物是交付文档，不是进度账。其余命令是一次单独的行动——它们的「审核」要么压缩成一个开关（`report`），要么根本不存在（status、cancel）。
 
@@ -35,7 +37,7 @@ DeepSeek Harness 插件，提供十条命令：`/sonata-review`（审查并修�
 | --- | --- | --- |
 | `index.js` | 命令声明（每条一份 spec）、配置校验、persona 装载 | 宿主 |
 | `src/command.js` | `SessionCommand`：所有命令共用的会话交互外壳（注册、范围、投递、journal） | `index.js`、测试 |
-| `src/` | **只放运行时**：报告解析与渲染、i18n、journal、scope 解析、身份解析、技能挂载、台账→清单同步 | `index.js`、测试 |
+| `src/` | **只放运行时**：报告解析与渲染、i18n、journal、scope 解析、身份解析、技能挂载、台账→清单同步、**生命周期契约（`lifecycle.js`）** | `index.js`、测试 |
 | `agents/<role>/AGENT.md` | 常驻 persona，注入子 agent 的 system prompt | 子 agent |
 | `agents/<role>/references/` | 深度材料，子 agent 按需读 | 子 agent |
 | `agents/<role>/examples/` | 合格/不合格的样例 | 子 agent |
@@ -44,6 +46,7 @@ DeepSeek Harness 插件，提供十条命令：`/sonata-review`（审查并修�
 | `locale/` | 插件元数据（标题、描述） | 宿主插件面板 |
 | `.agents/skills/agent-creator/` | 本仓库自己的项目技能：创建 / 优化 / 测评角色人格 | 在本仓库工作的 agent（**不进 npm 包**） |
 | `docs/dsh-capabilities.md` | **DSH 能力的唯一事实来源**：本插件用到的服务/事件/消息契约、出处、坑、被否掉的候选。别处只引用，不复述 | 维护者（**不进 npm 包**） |
+| `docs/command-lifecycle.md` | **命令生命周期契约**：交互形态（shape）、运行族（family）、记录状态（state）、迁移与取消规则、命令对照表 | 维护者（**不进 npm 包**） |
 | `docs/service-standard.md` | 「命令即服务」的判据：每条命令的服务体、产物、状态来源、退化路径 | 维护者（**不进 npm 包**） |
 | `docs/responsibility.md` | 职责边界：哪项能力调宿主、插件只管触发与状态、什么情况下才允许自己实现 | 维护者（**不进 npm 包**） |
 | `tmp/` | 一次性产物，已 gitignore | 无 |
@@ -177,7 +180,7 @@ evals/cases/<NN>-<slug>/
 ## 常用命令
 
 ```powershell
-npm test                                   # 确定性测试（190 项，不需要模型）
+npm test                                   # 确定性测试（195 项，不需要模型）
 node evals/run.mjs --verbose               # 同上，逐项打印
 node .agents/skills/agent-creator/scripts/role-report.mjs   # 各角色人格的长度/余量/孤儿引用
 node evals/case-setup.mjs --case 03-shared-retry-counter --out tmp/eval/03
@@ -214,3 +217,4 @@ node evals/score.mjs --case 03-shared-retry-counter --report tmp/eval/03/with/re
 - 不要在 `tmp/` 里放需要长期保留的东西。
 - 不要在没跑对照的情况下声称"改进了"。
 - 不要在文档里复述宿主已有的流程（goal 的阶段与校验、`todo_write` 的语义、子代理的上下文继承）——指过去，不抄过来；也不要在宿主已经提供的能力上再实现一份。判据与边界表在 `docs/responsibility.md`。
+- 不要在 `src/lifecycle.js` 之外写 journal 状态字面量（`state: 'running'` 之类）：一律 `import { STATE }`，判定用 `statusOf` / `cancelAction`。生命周期契约见 `docs/command-lifecycle.md`。

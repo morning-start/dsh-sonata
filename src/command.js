@@ -3,6 +3,7 @@ import { failureMessage, reportMessage, userMessage, SOURCE_KIND } from './deliv
 import { outputLanguage } from './i18n.js'
 import { sessionKey } from './identity.js'
 import { mountRoleSkills, roleSkills } from './skills.js'
+import { STATE, failureRecord } from './lifecycle.js'
 import { join } from 'node:path'
 
 /**
@@ -171,7 +172,7 @@ export class SessionCommand {
     if (sessionId) {
       await host.journal
         .write(sessionId, {
-          state: 'installed',
+          state: STATE.INSTALLED,
           command: spec.command,
           at: new Date().toISOString(),
         })
@@ -367,16 +368,31 @@ export class SessionCommand {
     // the run actually took; a failure to resolve it is delivered as a message.
     const receipt = this.resolveTask(agent, rawInput, combined, locale, t, sessionId, report, false)
 
+    let resolvedRun
     void receipt
-      .then((resolved) => this.execute(agent, resolved, combined, locale, t, sessionId, report))
+      .then((resolved) => {
+        resolvedRun = resolved
+        return this.execute(agent, resolved, combined, locale, t, sessionId, report)
+      })
       .then(
         (text) => {
           if (combined.aborted) return
           host.deliver(agent, reportMessage(text, language, chinese))
         },
         (error) => {
-          if (combined.aborted) return
           const detail = error instanceof Error ? error.message : String(error)
+          // A run that started and then failed is `failed`, not a record left behind saying
+          // `running` — that is what an interrupted run looks like. An abort keeps `running`
+          // on purpose: the person stopped it, and `/sonata-status` says interrupted.
+          if (resolvedRun && !combined.aborted) {
+            void this.record(host, sessionId, failureRecord({
+              command: spec.command,
+              scope: scopeLabel(resolvedRun.scope),
+              mode: resolvedRun.mode,
+              detail,
+            }))
+          }
+          if (combined.aborted) return
           host.deliver(agent, failureMessage(detail, language, chinese))
         },
       )
@@ -393,7 +409,7 @@ export class SessionCommand {
   async approvedPlan(sessionId, scope) {
     const { host, spec } = this
     const record = await host.journal.read(sessionId).catch(() => undefined)
-    if (!record || record.state !== 'finished' || record.command !== spec.command) return undefined
+    if (!record || record.state !== STATE.FINISHED || record.command !== spec.command) return undefined
     if (record.mode !== 'dry-run' || record.scope !== scope) return undefined
     if (typeof record.result !== 'string' || !record.result.trim()) return undefined
     const age = Date.now() - Date.parse(record.at ?? '')
@@ -448,7 +464,7 @@ export class SessionCommand {
     const { scope, mode, prompt } = await this.resolveTask(agent, rawInput, combined, locale, t, sessionId, report, true)
 
     await this.record(host, sessionId, {
-      state: 'submitted',
+      state: STATE.SUBMITTED,
       command: spec.command,
       scope: scopeLabel(scope),
       mode,
@@ -463,7 +479,7 @@ export class SessionCommand {
     const { host, spec } = this
 
     await this.record(host, sessionId, {
-      state: 'running',
+      state: STATE.RUNNING,
       command: spec.command,
       scope: scopeLabel(scope),
       mode,
@@ -485,7 +501,7 @@ export class SessionCommand {
     const text = [`> ${scopeLabel(scope)} · ${mode}`, '', body].join('\n')
 
     await this.record(host, sessionId, {
-      state: 'finished',
+      state: STATE.FINISHED,
       command: spec.command,
       scope: scopeLabel(scope),
       mode,

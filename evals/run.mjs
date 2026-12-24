@@ -24,6 +24,7 @@ import { runIsolatedAgent } from '../src/runtime.js'
 import { resolveDesignInput, tierBrief } from '../src/product.js'
 import { listLedgers, parseDispatch, parseLedger, resolveLedger, runPhase, splitCaptionInput } from '../src/caption.js'
 import { closeGoalIfClosed, ensureCaptionSync, planDigest, roundMessage, todosDigest, todosFromPlan } from '../src/caption-sync.js'
+import { STATE, FAMILY, LIFECYCLES, familyOf, canTransition, isTerminal, statusOf, cancelAction, failureRecord } from '../src/lifecycle.js'
 import { appendGateRun, gateCommandOf, parseGateRuns, splitCommand, summarizeGate } from '../src/gate.js'
 import { classify, parseHunks, parseNameStatus } from '../src/merge.js'
 import { SURFACE } from '../index.js'
@@ -2723,6 +2724,74 @@ await testAsync('identity: a child that never gets its persona fails the run lou
   assert(error, 'the run must fail instead of reporting a persona-less result')
   assert(error.message.includes('persona'), `names the missing persona: ${error.message}`)
   assert(typeof listener === 'function', 'the listener was registered for the child')
+})
+
+
+// ---------------------------------------------------------------------------
+// The lifecycle contract (docs/command-lifecycle.md, src/lifecycle.js)
+// ---------------------------------------------------------------------------
+
+test('lifecycle: the family follows kind, alwaysIsolated and sub', () => {
+  assertEqual(familyOf({ kind: 'inject' }), FAMILY.PROTOCOL, 'inject is a protocol')
+  assertEqual(familyOf({ kind: 'local' }), FAMILY.SYNC, 'local answers synchronously')
+  assertEqual(familyOf({ kind: 'task' }), FAMILY.INLINE, 'a task without sub runs in the session')
+  assertEqual(familyOf({ kind: 'task' }, { sub: true }), FAMILY.ISOLATED, 'sub makes it isolated')
+  assertEqual(familyOf({ kind: 'task', alwaysIsolated: true }), FAMILY.ISOLATED, 'alwaysIsolated is isolated without sub')
+  assertEqual(familyOf({ kind: 'task', alwaysIsolated: true }, { sub: true }), FAMILY.ISOLATED, 'sub changes nothing there')
+})
+
+test('lifecycle: only the isolated family moves, and only forward', () => {
+  assert(canTransition(FAMILY.PROTOCOL, null, STATE.INSTALLED), 'a protocol starts installed')
+  assert(!canTransition(FAMILY.PROTOCOL, null, STATE.SUBMITTED), 'not with another family state')
+  assert(canTransition(FAMILY.INLINE, null, STATE.SUBMITTED), 'an inline task starts submitted')
+  assert(canTransition(FAMILY.ISOLATED, null, STATE.RUNNING), 'an isolated task starts running')
+  assert(canTransition(FAMILY.ISOLATED, STATE.RUNNING, STATE.FINISHED), 'running can finish')
+  assert(canTransition(FAMILY.ISOLATED, STATE.RUNNING, STATE.FAILED), 'running can fail')
+  assert(!canTransition(FAMILY.ISOLATED, STATE.RUNNING, STATE.SUBMITTED), 'running cannot become submitted')
+  assert(!canTransition(FAMILY.ISOLATED, STATE.RUNNING, STATE.RUNNING), 'running cannot transition to itself')
+  assert(!canTransition(FAMILY.ISOLATED, STATE.FINISHED, STATE.RUNNING), 'finished is terminal')
+  assert(!canTransition(FAMILY.ISOLATED, STATE.FAILED, STATE.FINISHED), 'failed is terminal')
+  assert(!canTransition(FAMILY.PROTOCOL, STATE.INSTALLED, STATE.FINISHED), 'a protocol has no successor')
+  assert(!canTransition(FAMILY.INLINE, STATE.SUBMITTED, STATE.FINISHED), 'an inline task has no successor')
+  assert(!canTransition('nope', null, STATE.INSTALLED), 'an unknown family allows nothing')
+  assert(isTerminal(STATE.FINISHED) && isTerminal(STATE.FAILED), 'the isolated endpoints are terminal')
+  assert(!isTerminal(STATE.RUNNING) && !isTerminal(STATE.INSTALLED), 'the open states are not terminal')
+  assertEqual(LIFECYCLES[FAMILY.SYNC].states.length, 0, 'sync writes no state')
+})
+
+test('lifecycle: status reads the record through the contract, not through literals', () => {
+  assertEqual(statusOf(undefined), 'none', 'no record')
+  assertEqual(statusOf({ state: STATE.INSTALLED }), 'installed', 'protocol')
+  assertEqual(statusOf({ state: STATE.SUBMITTED }), 'submitted', 'inline')
+  assertEqual(statusOf({ state: STATE.RUNNING }), 'interrupted', 'a running record with no slot is an interruption')
+  assertEqual(statusOf({ state: STATE.FINISHED }), 'finished', 'finished')
+  assertEqual(statusOf({ state: STATE.FAILED }), 'failed', 'failed is its own answer, not interrupted')
+  assertEqual(statusOf({ state: STATE.DONE }), 'done', 'gate')
+  assertEqual(statusOf({ state: 'something-new' }), 'unknown', 'an unknown state stays visible as unknown')
+})
+
+test('lifecycle: cancel answers from the contract', () => {
+  assertEqual(cancelAction({ hasSlot: true, record: { state: STATE.RUNNING } }), 'abort', 'a live slot is abortable')
+  assertEqual(cancelAction({ hasSlot: true }), 'abort', 'the slot wins when there is no record')
+  assertEqual(cancelAction({ hasSlot: false, record: { state: STATE.INSTALLED } }), 'injected', 'protocol is named')
+  assertEqual(cancelAction({ hasSlot: false, record: { state: STATE.SUBMITTED } }), 'stale', 'queued without a slot is stale')
+  assertEqual(cancelAction({ hasSlot: false, record: { state: STATE.RUNNING } }), 'stale', 'running without a slot is stale')
+  assertEqual(cancelAction({ hasSlot: false, record: { state: STATE.FAILED } }), 'none', 'nothing to cancel after failure')
+  assertEqual(cancelAction({ hasSlot: false, record: { state: STATE.FINISHED } }), 'none', 'nothing to cancel after finish')
+  assertEqual(cancelAction({ hasSlot: false }), 'none', 'no record, no slot')
+})
+
+test('lifecycle: every journal state literal comes from STATE', () => {
+  const known = new Set(Object.values(STATE))
+  for (const file of ['index.js', 'src/command.js']) {
+    const source = read(file)
+    const literals = [...source.matchAll(/state:\s*'([a-z-]+)'/g)].map((match) => match[1])
+    assertEqual(literals.length, 0, `${file} still writes raw state literals: ${literals.join(', ')}`)
+  }
+  const failure = failureRecord({ command: 'review', scope: 'a scope', mode: 'dry-run', detail: 'boom' })
+  assertEqual(failure.state, STATE.FAILED, 'the failure record is failed')
+  assertEqual(failure.result, 'boom', 'and carries the reason')
+  assert(known.has(failure.state), 'the state is a contract state')
 })
 
 console.log(`\n${passed} passed, ${failures.length} failed`)

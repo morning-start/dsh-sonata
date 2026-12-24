@@ -16,6 +16,9 @@
 
 `docs/agents-overview.md` 是这次的底稿：十一个角色的现状表、当时的连接图（含六个出入度为 0 的角色）、以及这次的三处改动。
 
+
+- **命令生命周期抽成契约。** 新增 `docs/command-lifecycle.md`（叙述）与 `src/lifecycle.js`（数据）：两个轴分开——交互形态 `shape`（`once` / `dialogue` / `loop` / `query`，回答'占用人几轮'）与运行族 `family`（`protocol` / `inline` / `isolated` / `sync`，回答'谁干活、能不能停'），再往下是记录状态 `STATE`（`installed` / `submitted` / `running` / `finished` / `failed` / `done`）。`familyOf(spec, {sub})` 是唯一判定入口；`canTransition` 只允许 `isolated` 里的 `running → finished | failed`；`/sonata-status` 改走 `statusOf(record)`、`/sonata-cancel` 改走 `cancelAction({hasSlot, record})`；所有 journal 状态字面量改成 `STATE.*`，测试扫源码禁止再写字面量。顺带补上一个缺口：隔离运行失败（非 abort）现在写 `failed` 并带原因，`/sonata-status` 会明说'上一次任务失败了'，不再留下一条 `running` 记录被当成 interrupted。`AGENTS.md` 的「生命周期」一栏改用契约里的四个词。
+
 ## 1.1.0 — 2026-12-17
 
 **DSH 0.3 support, and four fixes the real sessions asked for.** No command was renamed and no

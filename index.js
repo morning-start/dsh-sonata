@@ -18,6 +18,7 @@ import { appendGateRun, gateCommandOf, parseGateRuns, runGate, summarizeGate } f
 import { failureMessage, reportMessage, userMessage } from './src/delivery.js'
 import { runIsolatedAgent } from './src/runtime.js'
 import { SessionCommand } from './src/command.js'
+import { STATE, cancelAction, statusOf } from './src/lifecycle.js'
 
 export const name = 'morning-start-sonata'
 export const inject = ['commands', 'subagents', 'systemPrompt', 'tools']
@@ -240,7 +241,7 @@ export function apply(ctx, config = {}) {
       const body = [verdict, '', '```', String(result.output ?? '').slice(-4000), '```'].join('\n')
       h.deliver(agent, reportMessage(body, language, chinese))
       await h.journal
-        .write(key, { state: 'done', command: 'caption', scope: `gate ${command}`, at, result: verdict })
+        .write(key, { state: STATE.DONE, command: 'caption', scope: `gate ${command}`, at, result: verdict })
         .catch(() => undefined)
       h.running.delete(key)
     })()
@@ -708,15 +709,21 @@ export function apply(ctx, config = {}) {
         // no mode, and printing those fields raw produced "最近一次：undefined ·
         // undefined". caption also has a ledger to point at.
         const ledgers = record.command === 'caption' ? ledgerSummary(agent, h, t) : ''
-        if (record.state === 'running') return { kind: 'success', text: `${t('status.interrupted')}${ledgers}` }
-        if (record.state === 'installed') {
+        // The vocabulary comes from src/lifecycle.js, not from string literals here: the contract
+        // says which states exist and which ones mean "stopped without a report".
+        const state = statusOf(record)
+        if (state === 'interrupted') return { kind: 'success', text: `${t('status.interrupted')}${ledgers}` }
+        if (state === 'installed') {
           const text = t('status.installed').replace('{command}', record.command ?? '')
           return { kind: 'success', text: `${text}${ledgers}` }
         }
 
         const run = [record.scope, record.mode].filter(Boolean).join(' · ')
-        if (record.state === 'submitted') {
+        if (state === 'submitted') {
           return { kind: 'success', text: `${t('status.submitted')}${run}${ledgers}` }
+        }
+        if (state === 'failed') {
+          return { kind: 'success', text: `${t('status.failed')}${run}\n\n${record.result ?? ''}${ledgers}` }
         }
         return { kind: 'success', text: `${t('status.last')}${run}\n\n${record.result ?? ''}${ledgers}` }
       },
@@ -738,19 +745,20 @@ export function apply(ctx, config = {}) {
       run: async ({ agent, t, host: h }) => {
         const key = sessionKey(agent)
         const entry = key ? h.running.get(key) : undefined
-        if (entry) {
+        const record = key ? await h.journal.read(key).catch(() => undefined) : undefined
+        // What can honestly be stopped follows from the lifecycle, not from this handler's guess:
+        // only an isolated run owns an abort handle; the rest get a named answer.
+        const action = cancelAction({ hasSlot: Boolean(entry), record })
+        if (action === 'abort') {
           entry.controller.abort()
           return { kind: 'success', text: t('cancel.done') }
         }
-        const record = key ? await h.journal.read(key).catch(() => undefined) : undefined
-        if (record?.state === 'installed') {
+        if (action === 'injected') {
           return { kind: 'success', text: t('cancel.injected').replace('{command}', record.command ?? '') }
         }
-        if (record?.state === 'submitted' || record?.state === 'running') {
-          // A record without a live slot: the process restarted under it, or the run died. Aborting
-          // nothing would be a lie, so say where the record stands instead.
-          return { kind: 'success', text: t('cancel.stale') }
-        }
+        // A record without a live slot: the process restarted under it, or the run died. Aborting
+        // nothing would be a lie, so say where the record stands instead.
+        if (action === 'stale') return { kind: 'success', text: t('cancel.stale') }
         return { kind: 'success', text: t('cancel.none') }
       },
     }, host),
