@@ -24,7 +24,7 @@
 ### 不进 SDK 的东西
 
 - 内置命令声明与 `SURFACE` 表（[`index.js`](../index.js)）——那是产品，不是契约。
-- 内置流程模块：caption 台账、spec 检查、merge 分叉点、product 批次、pua 文案、spec-check、surface 渲染。
+- 内置流程模块：caption 台账、spec 检查、merge 分叉点、product 需求分析、plan 实现规划、pua 文案、spec-check、surface 渲染。
 - 产品文案表（`src/i18n.js` 的 `MESSAGES`）。SDK 只提供 `createTranslator` 引擎；第三方传自己的字典。
 - 内置角色 persona 与参考材料。
 - DSH 服务策略：goal 开合、Agent Teams 开关、技能挂载的目标位置都在接入半的适配器里，不进入 kit。
@@ -137,12 +137,12 @@ node examples/standalone-kit/run.mjs
 - `CONTRACT_VERSION = '1.0'`（见 [`sdk/contract/command.mjs`](../sdk/contract/command.mjs)）。破坏性改动升主版本；只增字段/只增可选能力升次版本。
 - `validateCommandSpec` / `validateCommandPack` 返回 `{ ok, problems: [{ path, code, message }] }`，`code` 来自 `REASON_CODES`（`unknown-field`、`missing-field`、`invalid-type`、`invalid-name`、`duplicate-name`、`invalid-spec`、`invalid-pack`）。
 - `defineCommand` 归一化默认值：`kind` 缺省为 `task`；`task` 命令的 `command`（journal 标签）缺省为 `name`。未知字段直接报错，不静默吞掉。
-- 契约要求每条命令至少有 `descriptionKey` 或 `description`；`task` 必须有 `persona { directory, text }`；`inject` 必须有 `buildText` + `receipt`；`local` 必须有 `run`。可选字段里与 SDK 能力直接相关的有 `skills`（要挂载的技能目录名）、`allow`（隔离运行的工具白名单）、`structured`（报告按结构化信封解析渲染）。
+- 契约要求每条命令至少有 `descriptionKey` 或 `description`；`task` 必须有 `persona { directory, text }`；`inject` 必须有 `buildText` + `receipt`；`local` 必须有 `run`。可选字段里与 SDK 能力直接相关的有 `skills`（要挂载的技能目录名）、`allow`（隔离运行的工具白名单）、`structured`（报告按结构化信封解析渲染）、`beforeInject`（`inject` 文本落消息前的异步钩子，可操作宿主状态；返回值 `prepared` 同时交给 `buildText` 与 `receipt`，失败不阻塞投递）。
 - 新能力先加到契约与 kit；产品默认值（比如消息文案、默认目录）可以留在 SDK 里，但必须可被调用方覆盖。
 
 ## 验证
 
-- `node evals/run.mjs`：206 项全绿（原有 198 项行为断言全部保留 + 8 项 SDK 断言）。
+- `node evals/run.mjs`：222 项全绿（原有行为断言全部保留 + SDK 断言）。
 - SDK 断言覆盖：契约校验与默认值、pack 重名拒绝、`checkCommandPack` 的 persona 文件检查、import 边界、SDK 里无内置命令/persona、内置入口 dogfooding、第三方 pack 接入、kit flow 的 `submitted > running > finished`、独立示例在普通 Node 跑通。
 - 原有行为测试（命令回执、作用域、隔离运行、技能挂载、生命周期、journal、报告渲染）在拆分后未改动语义，全部通过。
 - 本轮**未在真宿主重跑**命令；SDK 拆分没有改命令名、参数或交付契约。下次发版前按 [AGENTS.md](../AGENTS.md) 的宿主升级/验证流程在沙盒里补一次命令级真宿主验证。

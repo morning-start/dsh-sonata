@@ -52,7 +52,8 @@ DeepSeek Harness 的代码工具箱：**审查**、**精炼**、**隐私清理**
 | `/sonata-spec` | 把需求写成规格改动：proposal + delta + design + tasks | **持续**，多轮问清 | 读到 `.sonata/spec/specs/` 的现状 → 写 `.sonata/spec/changes/<id>/` 四份 → 人批；delta 只三态 ADDED/MODIFIED/REMOVED | 只写 `.sonata/spec/` |
 | `/sonata-caption` | 复杂任务：跨轮、要验证、要台账 | **持续**，多轮多步 | 完整契约：方案 → **人批** → goal → 拆小任务 → 逐项推进 → 渐进更新 → 到完成 | 是，按方案 |
 | `/sonata-product` | 一次需求分析：把「缺什么」压成带证据的场景与优先级 | **持续**，多轮，随人回答推进 | 四张底图 → 角色/场景 → 排序/不做什么 → **人批**；不做实现规划 | 只写 `.sonata/product/`，不写代码 |
-| `/sonata-plan` | 一次规划：把已决定的需求变成可执行的实现路径 | **持续**，多轮，随人回答推进 | 读产品文档与规格 → 落点/模型端口/批次/门禁/回滚 → **人批**；止于方案 | 只写 `.sonata/plan/`，不写代码 |
+| `/sonata-plan` | 一次规划：把已决定的需求变成可执行的实现路径 | **持续**，多轮，随人回答推进 | 读产品文档与规格 → 落点/模型端口/批次/门禁/回滚 → DSH plan 模式评审（没有则自己的审批行）→ **人批**；止于方案 | 只写 `.sonata/plan/`，不写代码 |
+| `/sonata-correct` | 把一类重复的错误变成不可能再犯 | 一次性 | 两次可引用证据 → 在能生效的最高层修掉 → 证明先红后绿 → 追加规则表 | 是，按修复范围 |
 | `/sonata-pua` | 一次注入：给当前会话装纪律 | 一次性，注入即结束 | 无审核环节——它不做事，只改做事的方式 | 否 |
 | `/sonata-status` | 查询：干到哪了 | 只读 | 无 | 否 |
 | `/sonata-cancel` | 中断：停掉正在跑的 | 只读 | 无 | 否 |
@@ -497,6 +498,10 @@ caption 里凡是能交给宿主的，都交给宿主；只有宿主没有的才
 
 一句话：**product 决定「做什么」，spec 决定「什么算做完」，plan 决定「怎么实现」，caption 去做。** 前一条的产物是后一条的输入，不是同一件事的两种写法。
 
+配合走文件与 brief，不靠模型记忆：product 的 brief 会点名 spec 树（先看有没有已存在的改动再决定交给 `/sonata-spec` 还是 `/sonata-plan`），spec 的 brief 会点名 product 目录（读已选中的需求、不重新排序），plan 的 brief 会点名 product 与 spec 目录，caption 的 brief 会点名 plan 目录，并把交接来的 `<slug>` 或路径解析成已批准计划文件；correct 的 brief 用配置后的 caption 目录读台账。默认都在 `.sonata/` 下，目录被配置覆盖时以 brief 里的实际路径为准。
+
+所有产物路径只由 `src/paths.js` 一处定义：根目录、五个子目录（product / plan / spec / caption / correct）、`.sonata/.gitignore`、`correct/rules.md`、spec 的 `specs/` 与 `changes/`，以及 `SURFACE.writes` 的写范围都从这里的常量或函数生成；命令和 brief 不再自己拼路径。
+
 ## 场景驱动的需求分析
 
 `/sonata-product` 把「这个项目还缺什么」压成能验收的需求：**谁，在什么状态下，想完成什么，失败时看到什么**。它注入的是一套协议，不是一张表格：
@@ -516,8 +521,10 @@ caption 里凡是能交给宿主的，都交给宿主；只有宿主没有的才
 `/sonata-plan [change-id 或任务]` 回答「怎么实现」。它读 `.sonata/product/` 的需求与优先级、`.sonata/spec/changes/<id>/` 的验收标准，以及真实代码，把实现拆成可验证的批次并写成一份计划：
 
 - **读什么**：需求文档、规格 delta、当前树；缺决定就直说并点名 `/sonata-product` 或 `/sonata-spec`，不自己编需求。
-- **写什么**：`.sonata/plan/<slug>.md`——方法（Approach）、文件落点表、模型与端口（新能力才写）、批次表（批 0 永远是「写了没接线」的门禁）、依赖、进度表（四种状态）、带 gate 与 deps 的任务清单。
-- **什么时候停**：最后一行固定是 **the plan is ready, approve it or change it.** 它不写代码、不提交；批准后交给 `/sonata-caption`，caption 按计划跑循环、在 `.sonata/caption/` 记台账。
+- **写什么**：`.sonata/plan/<slug>.md`——方法（Approach）、文件落点表、模型与端口（新能力才写）、批次表（批 0 永远是「写了没接线」的门禁）、依赖、进度表（四种状态）、带 gate 与 deps 的任务清单。有原生 plan 模式时，plan 模式期间按宿主政策只读探索、不写文件；批准并退出 plan 模式后再把批准的方案落成这个文件。
+- **原生评审**：宿主提供 `ctx.planMode` 时，命令在注入协议前打开 DSH 自己的 plan 模式（`set(agent, true)`），方案完成后由 `exit_plan_mode` 弹出 Approve / Keep planning 评审，plan 状态与 `/plan` 面板一致；宿主没有这个服务时退回自己的审批行，命令仍成功。
+- **只规划，不执行**：DSH plan 模式是软指导，`exit_plan_mode` 批准后的「carry out the plan」属于宿主默认 plan 模式；`/sonata-plan` 明确不跟随——批准只结束规划命令，plan 角色把 `- Approved: yes` 写回计划文件、给出指向 `/sonata-caption` 的交接就停。所有执行都在 `/sonata-caption` 里，按计划跑循环、在 `.sonata/caption/` 记台账。
+- **什么时候停**：有原生 plan 模式时停在评审里的 Approve；没有时最后一行固定是 **the plan is ready, approve it or change it.** 它不写代码、不提交。
 
 ## PUA 协议
 
@@ -617,7 +624,8 @@ plugin_manager { action: "install_bundle", target: "<本目录绝对路径>" }
 - `/sonata-simplify`、`/sonata-scrub` 默认直接改；加 `report` 只出计划。执行时会沿用上一份已批准的 `report`（`planMaxAgeMinutes` 内有效）。
 - `/sonata-audit` 只读，没有 apply，也没有 `report` 开关。它读的是整棵树，**推荐加 `sub`**——那份读取成本不该压在你自己会话的上下文里。没跑过真实入口的能力只能标「未确认」，所以界面类能力要人自己点一遍再落结论。
 - `/sonata-product` 只写 `.sonata/product/`，**不写代码、不写实现计划**；需求批准后交给 `/sonata-spec`（还没写验收标准）或 `/sonata-plan`（已有 spec 改动）。
-- `/sonata-plan` 只写 `.sonata/plan/`，**不写代码、不重新分析需求**；计划批准后交给 `/sonata-caption`。
+- `/sonata-plan` 只写 `.sonata/plan/`，**不写代码、不重新分析需求**；宿主有 plan 模式时用它的 `exit_plan_mode` 评审，但批准后仍只交给 `/sonata-caption`，不执行。
+- 会写 `.sonata/` 的命令（product、plan、spec、caption、correct）在开始前先创建 `.sonata/.gitignore`，内容是一行 `*`：`.sonata` 里的需求、计划、规格、台账不会被 git 跟踪；已有文件不覆盖。
 - `/sonata-ask` **没有 shell**：白名单只有 `read`/`grep`/`glob`，所以「这次提交改了什么」这种要跑 `git log` 的问题它答不了——那类问题留给主会话。宿主连这三个工具都没有时直接报错，不会退化成全工具子代理。
 - `/sonata-spec verify <id>` 要求模型读代码并给出 `file:line`，机器判据（必须带证据、必须给三种判定之一）有测试锁着，但**这一步没有在真实仓库上跑过**——它守不守纪律要跑一次才知道。
 - 子 agent 禁止调用委派类工具，不会二次扇出。

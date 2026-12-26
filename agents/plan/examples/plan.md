@@ -68,4 +68,6 @@ the approval gate.
 - no new requirement or acceptance criterion — those live in the product and spec
   documents this plan cites;
 - no code changes or commits — execution is `/sonata-caption`'s job;
+- no execution after the review approves — `exit_plan_mode` approval ends the planning command and
+  the handoff is `/sonata-caption`;
 - no progress claimed — every batch starts not started.

@@ -1,17 +1,25 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { outputLanguage, readHostLocale, resolveLocale, translate } from './src/i18n.js'
 import { STATE, Journal, cancelAction, loadPersona, reportMessage, sessionKey, statusOf } from './sdk/kit/index.mjs'
 import { collectMergeFacts, renderMergeFacts } from './src/merge.js'
-import { buildSpecText, buildTreeVerifyText, buildVerifyText, specDirectory } from './src/spec.js'
+import { buildSpecText, buildTreeVerifyText, buildVerifyText } from './src/spec.js'
 import { archiveAll, archiveChange, checkChange } from './src/spec-check.js'
 import { describeSurface } from './src/surface.js'
 import { buildPua, flavorList, resolveFlavor } from './src/pua.js'
 import { buildDesignText, resolveDesignInput } from './src/product.js'
 import { buildPlanText } from './src/plan.js'
-import { resolveArtifactDirectory } from './src/paths.js'
+import {
+  ARTIFACT,
+  artifactWriteScope,
+  correctRulesPath,
+  ensureSonataIgnore,
+  resolveArtifactDirectory,
+  specChangesDirectory,
+  specDirectory,
+} from './src/paths.js'
 import { ensureCaptionSync } from './src/caption-sync.js'
 import { listLedgers, parseLedger, resolveLedger, runPhase, splitCaptionInput } from './src/caption.js'
 import { appendGateRun, gateCommandOf, parseGateRuns, runGate, summarizeGate } from './src/gate.js'
@@ -149,15 +157,54 @@ export function apply(ctx, config = {}) {
   }
 
   /**
-   * Every artifact folder lives under `<project>/.sonata/`, one subfolder per kind:
-   * `product/`, `plan/`, `spec/`, `caption/`. The config keys keep their old
-   * names (`designDirectory` is the product directory) and still override one
-   * folder: absolute as is, relative against the project.
+   * Select the host's built-in plan mode for this planning turn.
+   *
+   * Plan mode is an optional host service: when it is composed, selecting it
+   * adds the host's plan policy and its `exit_plan_mode` review tool so the
+   * person can approve the plan through DSH's own review UI. It is guidance,
+   * not a sandbox — our plan persona still refuses to execute, and every
+   * execution belongs to `/sonata-caption`. A host without the service keeps
+   * the plain injected protocol and its own approval line.
    */
-  const ledgerDirectory = (cwd) => resolveArtifactDirectory(cwd ?? ROOT, config.ledgerDirectory, 'caption')
+  const enterPlanMode = (agent) => {
+    try {
+      const planMode = typeof ctx.get === 'function' ? ctx.get('planMode') : undefined
+      if (typeof planMode?.set !== 'function') return { available: false }
+      return { available: true, outcome: planMode.set(agent, true) }
+    } catch (error) {
+      return { available: false, failed: error instanceof Error ? error.message : String(error) }
+    }
+  }
+
+  /**
+   * Every artifact folder lives under the project's artifact root, one
+   * subfolder per kind (names owned by `src/paths.js`). The config keys keep
+   * their old names (`designDirectory` is the product directory) and still
+   * override one folder: absolute as is, relative against the project.
+   */
+  const ledgerDirectory = (cwd) => resolveArtifactDirectory(cwd ?? ROOT, config.ledgerDirectory, ARTIFACT.caption)
   const productOverride = config.productDirectory ?? config.designDirectory
-  const productDirectory = (cwd) => resolveArtifactDirectory(cwd ?? ROOT, productOverride, 'product')
-  const planDirectory = (cwd) => resolveArtifactDirectory(cwd ?? ROOT, config.planDirectory, 'plan')
+  const productDirectory = (cwd) => resolveArtifactDirectory(cwd ?? ROOT, productOverride, ARTIFACT.product)
+  const planDirectory = (cwd) => resolveArtifactDirectory(cwd ?? ROOT, config.planDirectory, ARTIFACT.plan)
+
+  /** Resolve a plan slug or path named in a caption task to an existing plan file. */
+  const planFileFor = (cwd, directory, task) => {
+    const value = String(task ?? '').trim()
+    if (!value) return undefined
+    const candidates = []
+    if (isAbsolute(value)) {
+      candidates.push(value)
+    } else {
+      if (cwd) candidates.push(join(cwd, value))
+      candidates.push(join(directory, value))
+      if (!value.toLowerCase().endsWith('.md')) candidates.push(join(directory, `${value}.md`))
+    }
+    try {
+      return candidates.find((candidate) => existsSync(candidate) && statSync(candidate).isFile())
+    } catch {
+      return undefined
+    }
+  }
 
   /**
    * One ledger as a service state line: the phase the artifact proves, the plan graph, what is
@@ -299,6 +346,7 @@ export function apply(ctx, config = {}) {
         }
       },
       enableTeam,
+      enterPlanMode,
       ledgerDirectory,
       productDirectory,
       planDirectory,
@@ -320,23 +368,29 @@ export function apply(ctx, config = {}) {
       hintKey: 'hint.correct',
       persona: personas.correct,
       defaultScope: 'project',
-      buildText: ({ rawInput, agent, locale }) => [
-        '# Correct: make a repeated mistake impossible',
-        '',
-        'Task: ' + (String(rawInput ?? '').trim() || 'find the mistake class this repo keeps repeating and make it impossible'),
-        '',
-        'Read `.sonata/caption/`, `evals/results/` and the git log for at least two quotable occurrences of the same wrong thing. One occurrence is a review finding — say so and stop.',
-        '',
-        'Fix at the highest level that works (structure > types > lint > test > docs > reminder) and prove it by breaking it once.',
-        '',
-        'Write the rule table to `.sonata/correct/rules.md`; output Classes found / Fixed / Left open / Rule table as the persona says.',
-        '',
-        'Reference directory: ' + personas.correct.directory,
-        '',
-        personas.correct.text,
-        '',
-        outputLanguage(locale),
-      ].join('\n'),
+      beforeInject: ({ agent }) => ensureSonataIgnore(cwdOf(agent)),
+      buildText: ({ rawInput, agent, locale, host }) => {
+        const cwd = cwdOf(agent)
+        const captionDirectory = host.ledgerDirectory(cwd)
+        const ruleTable = correctRulesPath(cwd)
+        return [
+          '# Correct: make a repeated mistake impossible',
+          '',
+          'Task: ' + (String(rawInput ?? '').trim() || 'find the mistake class this repo keeps repeating and make it impossible'),
+          '',
+          `Read \`${captionDirectory}/\`, \`evals/results/\` and the git log for at least two quotable occurrences of the same wrong thing. One occurrence is a review finding — say so and stop.`,
+          '',
+          'Fix at the highest level that works (structure > types > lint > test > docs > reminder) and prove it by breaking it once.',
+          '',
+          `Write the rule table to \`${ruleTable}\`; output Classes found / Fixed / Left open / Rule table as the persona says.`,
+          '',
+          'Reference directory: ' + personas.correct.directory,
+          '',
+          personas.correct.text,
+          '',
+          outputLanguage(locale),
+        ].join('\n')
+      },
       receipt: () => '已装入「纠错」协议：找重复的错，把它变成结构。',
       }),
       defineCommand({
@@ -447,6 +501,7 @@ export function apply(ctx, config = {}) {
       descriptionKey: 'cmd.spec',
       hintKey: 'hint.spec',
       persona: personas.spec,
+      beforeInject: ({ agent }) => ensureSonataIgnore(cwdOf(agent)),
       // The change id is the model's: the person describes the need. The receipt names the tree so
       // the folder it chose can be found, and the reply has to name the id it picked.
       buildText: ({ rawInput, agent, locale, host, installed }) => {
@@ -474,6 +529,7 @@ export function apply(ctx, config = {}) {
         return buildSpecText({
           task: String(rawInput ?? '').trim(),
           directory: specDirectory(cwd),
+          productDirectory: host.productDirectory(cwd),
           personaDirectory: personas.spec.directory,
           persona: personas.spec.text,
           installed,
@@ -490,12 +546,15 @@ export function apply(ctx, config = {}) {
       early: (rawInput, t, context) => {
         const [word, id] = String(rawInput ?? '').trim().split(/\s+/)
         if (word !== 'archive') return undefined
+        ensureSonataIgnore(cwdOf(context.agent))
         if (!id) {
           // No id means bulk: every change that passes the shape check. One broken folder must not
           // block the rest — a tree with one half-written change is the normal state, and refusing
           // the batch would leave the good ones stuck forever.
           const all = archiveAll(specDirectory(cwdOf(context.agent)))
-          if (!all.total) return { kind: 'error', text: t('spec.nothingToArchive') }
+          if (!all.total) {
+            return { kind: 'error', text: t('spec.nothingToArchive').replace('{dir}', specChangesDirectory(cwdOf(context.agent))) }
+          }
           const lines = []
           if (all.archived.length) {
             lines.push(t('spec.archivedAll')
@@ -539,6 +598,7 @@ export function apply(ctx, config = {}) {
       descriptionKey: 'cmd.caption',
       hintKey: 'hint.caption',
       persona: personas.caption,
+      beforeInject: ({ agent }) => ensureSonataIgnore(cwdOf(agent)),
       // The plan lives in the ledger; this makes the todo list its projection each round.
       installSync: true,
       // A caption run coordinates parallel subagents; turn the session's Agent Teams switch on
@@ -564,15 +624,15 @@ export function apply(ctx, config = {}) {
         '  command closes the goal on, so a criterion you cannot prove belongs in the ledger as',
         '  unverified — not behind a close that says otherwise.',
         '',
-        'The ledger under `.sonata/caption/` is authoritative: read it before each step, tick an item',
+        'The ledger under the caption directory named in the brief is authoritative: read it before each step, tick an item',
         'only with the entry that proves it, and keep `todo_write` mirroring it.',
       ].join('\n'),
       // The objective is the person's own task line. The command already carries the human
       // authority a goal needs; the ledger path is where the plan and criteria land.
-      goalObjective: ({ rawInput }) => {
+      goalObjective: ({ rawInput, agent }) => {
         const task = String(rawInput ?? '').trim()
         if (!task) return null
-        return `${task}\n\nWork through the caption loop: the plan, the criteria and every proof go in the ledger under .sonata/caption/.`
+        return `${task}\n\nWork through the caption loop: the plan, the criteria and every proof go in the ledger under ${ledgerDirectory(cwdOf(agent))}.`
       },
       // A project accumulates ledgers, and "continue the current task" stops
       // meaning anything once there are five of them. `list` and `resume <name>`
@@ -600,6 +660,7 @@ export function apply(ctx, config = {}) {
        * settle immediately, so the run goes to the same single-flight slot the isolated runs use.
        */
       early: (rawInput, t, { agent, host }) => {
+        ensureSonataIgnore(cwdOf(agent))
         const { mode, name } = splitCaptionInput(rawInput)
         if (mode === 'list') {
           const directory = host.ledgerDirectory(cwdOf(agent))
@@ -621,8 +682,10 @@ export function apply(ctx, config = {}) {
       buildText: ({ rawInput, agent, locale, host, installed }) => {
         const cwd = cwdOf(agent)
         const directory = host.ledgerDirectory(cwd)
+        const plans = host.planDirectory(cwd)
         const { mode, name, task } = splitCaptionInput(rawInput)
         const ledger = mode === 'resume' ? resolveLedger(name, listLedgers(directory)).ledger : undefined
+        const planFile = mode === 'task' ? planFileFor(cwd, plans, task) : undefined
         const head = ['# Caption loop', '']
         if (ledger) {
           head.push(
@@ -634,6 +697,8 @@ export function apply(ctx, config = {}) {
         }
         if (cwd) head.push(`Working directory: ${cwd}`)
         head.push(`Ledger directory: ${directory}`)
+        head.push(`Plan directory: ${plans}`)
+        if (planFile) head.push(`Approved plan: ${planFile} — read it first and start from it.`)
         head.push(`Reference directory: ${personas.caption.directory}`)
         // The protocol is already in this conversation; repeating it only adds a
         // second copy for the agent to disagree with.
@@ -659,6 +724,7 @@ export function apply(ctx, config = {}) {
       descriptionKey: 'cmd.product',
       hintKey: 'hint.product',
       persona: personas.product,
+      beforeInject: ({ agent }) => ensureSonataIgnore(cwdOf(agent)),
       buildText: ({ rawInput, agent, locale, host, installed }) => {
         const cwd = cwdOf(agent)
         const { tier, task } = resolveDesignInput(rawInput)
@@ -667,6 +733,7 @@ export function apply(ctx, config = {}) {
           task,
           cwd,
           directory: host.productDirectory(cwd),
+          specDirectory: specDirectory(cwd),
           personaDirectory: personas.product.directory,
           persona: personas.product.text,
           installed,
@@ -683,7 +750,11 @@ export function apply(ctx, config = {}) {
       descriptionKey: 'cmd.plan',
       hintKey: 'hint.plan',
       persona: personas.plan,
-      buildText: ({ rawInput, agent, locale, host, installed }) => {
+      beforeInject: ({ agent, host }) => {
+        ensureSonataIgnore(cwdOf(agent))
+        return host.enterPlanMode?.(agent) ?? { available: false }
+      },
+      buildText: ({ rawInput, agent, locale, host, installed, prepared }) => {
         const cwd = cwdOf(agent)
         return buildPlanText({
           task: String(rawInput ?? '').trim(),
@@ -694,10 +765,14 @@ export function apply(ctx, config = {}) {
           personaDirectory: personas.plan.directory,
           persona: personas.plan.text,
           installed,
+          planMode: prepared,
           language: outputLanguage(locale),
         })
       },
-      receipt: (rawInput, t, installed, agent) => t(installed ? 'plan.reinstalled' : 'plan.installed')
+      receipt: (rawInput, t, installed, agent, prepared) => (
+        t(installed ? 'plan.reinstalled' : 'plan.installed')
+        + (prepared?.available ? t('plan.modeOn') : '')
+      )
         .replace('{dir}', planDirectory(cwdOf(agent))),
       }),
       defineCommand({
@@ -815,12 +890,12 @@ export const SURFACE = {
   'sonata-audit': { tools: ['read', 'grep', 'glob'], writes: [], spawns: false, skills: ['runtime-probe'] },
   'sonata-merge': { tools: ['read', 'grep', 'glob', 'bash'], writes: [], spawns: false, skills: [] },
   'sonata-ask': { tools: ['read', 'grep', 'glob'], writes: [], spawns: false, skills: [] },
-  'sonata-spec': { tools: ['read', 'grep', 'glob', 'write'], writes: ['.sonata/spec/**'], spawns: false, skills: [] },
-  'sonata-product': { tools: ['read', 'grep', 'glob', 'write'], writes: ['.sonata/product/**'], spawns: false, skills: [] },
-  'sonata-plan': { tools: ['read', 'grep', 'glob', 'write'], writes: ['.sonata/plan/**'], spawns: false, skills: [] },
+  'sonata-spec': { tools: ['read', 'grep', 'glob', 'write'], writes: [artifactWriteScope(ARTIFACT.spec)], spawns: false, skills: [] },
+  'sonata-product': { tools: ['read', 'grep', 'glob', 'write'], writes: [artifactWriteScope(ARTIFACT.product)], spawns: false, skills: [] },
+  'sonata-plan': { tools: ['read', 'grep', 'glob', 'write', 'exit_plan_mode'], writes: [artifactWriteScope(ARTIFACT.plan)], spawns: false, skills: [] },
   'sonata-caption': { tools: ['read', 'grep', 'glob', 'bash', 'write', 'subagent', 'wait_agent', 'todo_write'], writes: ['<cwd>/**'], spawns: true, skills: [] },
   'sonata-pua': { tools: [], writes: [], spawns: false, skills: [] },
-  'sonata-correct': { tools: ['read', 'grep', 'glob', 'bash', 'write'], writes: ['<cwd>/**', '.sonata/correct/**'], spawns: false, skills: ['regression-proof'] },
+  'sonata-correct': { tools: ['read', 'grep', 'glob', 'bash', 'write'], writes: ['<cwd>/**', artifactWriteScope(ARTIFACT.correct)], spawns: false, skills: ['regression-proof'] },
   'sonata-status': { tools: [], writes: [], spawns: false, skills: [] },
   'sonata-cancel': { tools: [], writes: [], spawns: false, skills: [] },
 }

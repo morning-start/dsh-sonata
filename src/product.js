@@ -59,10 +59,13 @@ const DEFAULT_TASK = 'analyse the requirements for the project in this session: 
  * this run is, and the protocol itself — unless it is already installed, in which
  * case repeating the protocol only gives the agent two copies to disagree with.
  */
-export function buildDesignText({ tier, task, cwd, directory, personaDirectory, persona, installed, language }) {
+export function buildDesignText({ tier, task, cwd, directory, specDirectory, personaDirectory, persona, installed, language }) {
   const head = ['# Product: requirements analysis', '', `Task: ${task || DEFAULT_TASK}`]
   if (cwd) head.push(`Working directory: ${cwd}`)
   head.push(`Product directory: ${directory}`)
+  if (specDirectory) {
+    head.push(`Spec tree (check for an existing change before handing off): ${specDirectory}`)
+  }
   head.push(`Reference directory: ${personaDirectory}`)
   const body = installed
     ? 'The product protocol is already installed earlier in this conversation. Continue under it: re-read the documents you already wrote before adding to them, and never rewrite a settled requirement without opening a decision.'

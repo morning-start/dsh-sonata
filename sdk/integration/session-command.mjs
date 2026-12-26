@@ -165,7 +165,19 @@ export class SessionCommand {
     // Mount before the message goes out: the host republishes its skill catalog at the next
     // step, and a mount that lands after the steer shows up one step later than the task.
     const mount = this.mountSkills(agent)
-    let text = spec.buildText({ rawInput, agent, locale, host, installed })
+    // A command may need to change host-side state before its text lands — e.g. select the
+    // host's plan mode so the injected protocol runs under the host's own policy and review
+    // tool. The hook is optional and must never cost the delivery: a failure degrades to the
+    // plain injected prompt and reports that degradation to the receipt.
+    let prepared
+    if (typeof spec.beforeInject === 'function') {
+      try {
+        prepared = await spec.beforeInject({ agent, rawInput, locale, host, t })
+      } catch (error) {
+        prepared = { failed: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    let text = spec.buildText({ rawInput, agent, locale, host, installed, prepared })
     if (mount?.fallback) {
       text += '\n\n' + t('cmd.skillsFallback').replace('{dir}', joinSkills(spec.persona?.directory))
     }
@@ -227,7 +239,7 @@ export class SessionCommand {
         : team?.failed ? t('cmd.teamFailed').replace('{reason}', team.failed) : ''
     return {
       kind: 'success',
-      text: (installed ? spec.receipt(rawInput, t, true, agent) : spec.receipt(rawInput, t, false, agent))
+      text: (installed ? spec.receipt(rawInput, t, true, agent, prepared) : spec.receipt(rawInput, t, false, agent, prepared))
         + carrier + goal + skills + syncing + teamText,
     }
   }

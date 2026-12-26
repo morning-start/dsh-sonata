@@ -23,7 +23,8 @@ DeepSeek Harness 插件，提供十四条命令：`/sonata-review`（审查并�
 | `/sonata-spec` | 把一件已决定的事写成可验收的改动，等人批 | `dialogue`（多轮澄清） | 读 `.sonata/spec/specs/` 现状 → 写 `.sonata/spec/changes/<id>/` 四份文件；delta 三态，change-id 由模型起。**不做取舍、不排优先级**（那是 `/sonata-product`）。`verify <id>` 逐条核对代码，`archive <id>` 合并归档——两者先跑 `src/spec-check.js` 的形状校验 | 只写 `.sonata/spec/` |
 | `/sonata-caption` | 复杂任务：跨轮、要验证、要台账 | `loop`（持续，多轮多步） | 完整契约：**推目标/判据/计划清单** → **人审** → 逐项执行并原地改清单 → 测试 → 人确认 → 改文档（或改文档流程） | 是，按方案；台账 `.sonata/caption/` |
 | `/sonata-product` | 一次需求分析：把「缺什么」压成带证据的场景与优先级 | `dialogue`（多轮，随人回答推进） | 四张底图 → 角色/场景 → 排序/不做什么 → **人批**；止于需求方案，规划交 `/sonata-plan`。**不写 Requirement/Scenario**（那是 `/sonata-spec`），**不做实现规划** | 只写 `.sonata/product/`，不写代码 |
-| `/sonata-plan` | 一次实现规划：把已决定的需求变成可执行路径 | `dialogue`（多轮，随人回答推进） | 读需求与规格 → 文件落点/模型端口/批次/门禁/回滚 → **人批**；止于方案，执行交 `/sonata-caption`。不重新分析需求、不写验收标准 | 只写 `.sonata/plan/`，不写代码 |
+| `/sonata-plan` | 一次实现规划：把已决定的需求变成可执行路径 | `dialogue`（多轮，随人回答推进） | 读需求与规格 → 文件落点/模型端口/批次/门禁/回滚 → 宿主有 `ctx.planMode` 时打开 DSH plan 模式并用 `exit_plan_mode` 评审，否则自己的审批行 → **人批**；止于方案，执行交 `/sonata-caption`。不重新分析需求、不写验收标准 | 只写 `.sonata/plan/`，不写代码 |
+| `/sonata-correct` | 一次纠错：把一类重复的错误变成不可能再犯 | `once` | 两次可引用证据 → 在最高层修掉 → 先红后绿证明 → 追加规则表 | 是，按修复范围；规则表 `.sonata/correct/rules.md` |
 | `/sonata-pua` | 一次注入：给当前会话装纪律 | `once`（注入即结束） | 无审核环节——它不做事，只改做事的方式 | 否 |
 | `/sonata-status` | 查询：干到哪了 | `query`（只读） | 无 | 否 |
 | `/sonata-cancel` | 中断：停掉正在跑的 | `query`（只读） | 无 | 否 |
@@ -39,7 +40,7 @@ DeepSeek Harness 插件，提供十四条命令：`/sonata-review`（审查并�
 | `index.js` | 命令声明（每条一份 spec）、配置校验、persona 装载 | 宿主 |
 | `src/command.js` 等 | 兼容 shim：只 `export * from '../sdk/…'`，旧 import 仍可用；`SessionCommand` 实现在 `sdk/integration/session-command.mjs` | `index.js`、测试 |
 | `src/` | 产品层的运行时：内置流程（caption / spec / merge / product / pua / spec-check / surface）与产品文案表；纯能力（scope / 报告 / 门禁 / journal / 交付 / 身份 / 生命周期 / 命令外壳 / 隔离运行）现在是 `sdk/` 的兼容 shim | `index.js`、测试 |
-| `.sonata/` | **命令产物根**：`product/` 需求分析、`plan/` 实现计划、`spec/` 规格树、`caption/` 执行台账、`correct/` 规则表；集中放在项目根的隐藏目录，不再写进 `docs/`（目录规则在 `src/paths.js`）。**本地工作记录，已 gitignore** | 各命令、维护者（**不进 git，不进 npm 包**） |
+| `.sonata/` | **命令产物根**：`product/` 需求分析、`plan/` 实现计划、`spec/` 规格树、`caption/` 执行台账、`correct/` 规则表；集中放在项目根的隐藏目录，不再写进 `docs/`（根、子目录名、固定文件名、spec 子目录与写范围全部只在 `src/paths.js` 定义，其他代码只引用）。**本地工作记录，已 gitignore**；会写它的命令开始前自动创建 `.sonata/.gitignore`（内容 `*`，已有不覆盖） | 各命令、维护者（**不进 git，不进 npm 包**） |
 | `sdk/` | **SDK**：`contract/` 命令契约与校验，`kit/` 不经宿主的独立半（生命周期、范围、报告、门禁、journal、交付、i18n 引擎、persona、技能读取、命令流程），`integration/` DSH 接入半，`testing/` 内存 journal / fake agent / conformance。边界与归属见 `docs/SDK.md` | `index.js`、第三方插件、测试（**进 npm 包**） |
 | `examples/` | 不装宿主也能跑的独立示例（`standalone-kit/run.mjs`） | 第三方、维护者（**进 npm 包**） |
 | `agents/<role>/AGENT.md` | 常驻 persona，注入子 agent 的 system prompt | 子 agent |
@@ -218,6 +219,7 @@ node evals/score.mjs --case 03-shared-retry-counter --report tmp/eval/03/with/re
 - 不要把 `/sonata-caption` 改成 spawn 子 agent：它要跨轮、要问用户、要连续跑门禁，一次性的子 agent 会把这三件事都丢掉。
 - 不要让 `/sonata-product` 执行：它止于方案，批准后的执行是 caption 的活。给它加台账或门禁，就是把同一条契约写两遍。
 - 不要让 `/sonata-plan` 重新分析需求或写验收标准：它读 `.sonata/product/` 与 `.sonata/spec/` 的产物，只写 `.sonata/plan/`，执行交 `/sonata-caption`。
+- 不要让 `/sonata-plan` 在 plan 模式批准后执行：`exit_plan_mode` 的 “carry out” 属于 DSH 默认 plan 模式，sonata 的规划角色只写 `Approved: yes` 并交接 `/sonata-caption`。
 - 不要把命令产物写回 `docs/`：需求分析、实现计划、规格、执行台账、纠错规则分别落在 `.sonata/product/`、`.sonata/plan/`、`.sonata/spec/`、`.sonata/caption/`、`.sonata/correct/`；路径规则只在 `src/paths.js`。
 - 不要让分派绕过独占路径：分析线只读可以并行，实现线两个写者碰同一个文件（含 barrel、配置、共用测试）就是设计出来的冲突，合并后没人能解释红在哪。
 - 不要为让测试通过而放松解析器或删检查。

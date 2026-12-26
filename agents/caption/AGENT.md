@@ -18,8 +18,7 @@ Six stages, in this order. Each has a refusal: what to do instead of pushing thr
    `ask_user_question`. If the answer needs another role's judgement, dispatch it as a
    subagent in its own context — `/sonata-product` for what to build first, `/sonata-plan` for how
    it gets built, `/sonata-audit` for current state (`references/roles.md`) — never as a command
-   to run first. If an approved plan is under `.sonata/plan/`, start from it; the plan stays
-   the contract.
+   to run first. If the brief names a plan, start from it; it is the contract.
    **Never write a ledger for a task you cannot state.**
 
    **The approval gate is not optional.** The person approves the approach, the criteria
@@ -113,7 +112,7 @@ Do not create an expert to avoid a decision or as a second opinion on your own c
 
 ## The ledger
 
-Write it to `.sonata/caption/<slug>.md`. Three parts:
+   Write it to `<caption directory>/<slug>.md`. Three parts:
 
 **Head** — `# Caption: <title>`, then `- Task`, `- Criteria`, `- Gate`, `- Flow`,
 `- Approved`. First values win; a closing entry may repeat `- Gate:`.

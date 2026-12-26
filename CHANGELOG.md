@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.5.0 — 2026-12-26
+
+**`/sonata-plan` 接入 DSH 自带的 plan 模式；仍然是只规划、不执行。**
+
+- **打开宿主 plan 模式。** 宿主提供 `ctx.planMode` 时，`/sonata-plan` 在注入协议前调用 `planMode.set(agent, true)`，复用 DSH 的 `/plan` 状态、`plan:policy` 与 `exit_plan_mode` 评审 UI（Approve / Keep planning）；宿主没有该服务或调用失败时退回命令自己的审批行，命令仍成功并完整投递协议。
+- **SDK 增加 `beforeInject` 钩子。** `inject` 命令的文本落消息前可以异步准备宿主状态；返回值 `prepared` 传给 `buildText` 与 `receipt`，钩子抛错不阻塞投递。契约文档、SDK 文档与测试同步。
+- **明确只规划、不执行。** 原生 plan 模式期间按宿主 policy 只读探索、不写文件，方案用 `exit_plan_mode` 提交评审；`exit_plan_mode` 批准后的 “carry out the plan” 是 DSH 默认 plan 模式的文案，`/sonata-plan` 在注入文本与 `agents/plan` persona 里都明确覆盖它：批准只结束规划命令，随后才把批准的方案写到 `.sonata/plan/<slug>.md`（`- Approved: yes`），给出指向 `/sonata-caption` 的单条 handoff 后停止，不写代码、不跑门禁，所有执行留在 `/sonata-caption`。
+- **文档与能力清单。** `docs/dsh-capabilities.md` 补 `ctx.planMode` 一节（API、状态、`exit_plan_mode` 行为与出处），README、AGENTS、service-standard、command-lifecycle、agents-overview 同步；版本 1.4.0 → 1.5.0。
+- **`.sonata/.gitignore` 自动创建。** 会写 `.sonata/` 的命令（product、plan、spec、caption、correct）在开始前先确保 `<项目>/.sonata/.gitignore` 存在，内容是一行 `*`——整个 `.sonata` 目录（含这个忽略文件自己）都不进 git；已有 `.gitignore` 原样保留。
+- **跨命令配合按实际目录走。** product 的 brief 点名 spec 树；spec 的 brief 点名 product 目录（读已选需求、不重排）；caption 的 brief 点名 plan 目录，并把 `/sonata-plan` 交接来的 `<slug>` 或路径解析成已批准计划文件；correct 的 brief 用配置后的 caption 目录和 `.sonata/correct/rules.md`。plan / caption / correct 人格改为以 brief 命名的路径为准（默认仍是 `.sonata/...`）。
+- **路径只由 `src/paths.js` 一处拥有。** 根 `.sonata`、五个子目录、`.gitignore`、`correct/rules.md`、spec 的 `specs/` / `changes/`、`SURFACE.writes` 写范围、`correct` 规则表、`spec.nothingToArchive` 文案都由这里的常量/函数生成；`src/spec.js` 只从它 re-export，`index.js` 与其余 `src/*.js` 不再出现写死的产物路径，并有测试守住这条边界。
+- **评测：** 新增 plan 模式选择、批准后不执行、planMode 服务失败回退的断言；plan persona 的 `exit_plan_mode` 与只规划约束进入门禁。
+
 ## 1.4.0 — 2026-12-26
 
 **Product 只管分析需求，Plan 只管规划实现；所有命令产物收进 `.sonata/` 分文件夹。**

@@ -1,15 +1,12 @@
-import { artifactDirectory } from './paths.js'
+import { join } from 'node:path'
+import { SPEC_PATH } from './paths.js'
 
 /**
- * The spec tree lives under the project's one artifact root: `.sonata/spec/`,
- * not OpenSpec's own `openspec/` and not `docs/`. The method is borrowed, the
- * layout follows this plugin's convention (see `src/paths.js`). No config key —
- * the location is a decision already made, and a second knob would let two trees
- * drift apart.
+ * The spec tree path is owned by `src/paths.js`, the one place all artifact
+ * locations live. It lives under the artifact root's spec folder, not OpenSpec's own
+ * `openspec/` and not `docs/`; no config key lets a second tree drift away.
  */
-export function specDirectory(cwd) {
-  return artifactDirectory(cwd ?? '.', 'spec')
-}
+export { specDirectory } from './paths.js'
 
 const DEFAULT_TASK = 'no need was given with the command: ask which behaviour the change should establish, in one sentence, and stop. Do not invent a need to have something to write.'
 
@@ -24,7 +21,7 @@ export function buildVerifyText({ id, directory, personaDirectory, persona, lang
     '# Verify one change against its delta',
     '',
     `Change: ${id}`,
-    `Read ${directory}/changes/${id}/specs/ — every requirement and scenario in it.`,
+    `Read ${join(directory, SPEC_PATH.changes, id, SPEC_PATH.specs)}/ — every requirement and scenario in it.`,
     '',
     'For each scenario, decide from the code whether it holds: **holds**, **partial**, or **cannot',
     'tell**. Evidence is a `file:line` you read, or the reason nothing can prove it (the behaviour',
@@ -57,10 +54,13 @@ export function buildVerifyText({ id, directory, personaDirectory, persona, lang
  * filing system, and a person-invented id drifts from what the change turned out to be. The text
  * therefore names the folder by placeholder and asks for the chosen id back in the reply.
  */
-export function buildSpecText({ task, directory, personaDirectory, persona, installed, language }) {
-  const changes = `${directory}/changes`
+export function buildSpecText({ task, directory, productDirectory, personaDirectory, persona, installed, language }) {
+  const changes = join(directory, SPEC_PATH.changes)
   const head = installed
     ? 'The spec protocol is already installed in this conversation. Continue under it: re-read what you already wrote before adding, and never rewrite a settled requirement without a new change.'
+    : ''
+  const productLine = productDirectory
+    ? `Product documents (read when they exist; cite the chosen need, do not re-rank it): ${productDirectory}`
     : ''
   return [
     '# Spec change',
@@ -68,6 +68,7 @@ export function buildSpecText({ task, directory, personaDirectory, persona, inst
     `Task: ${task || DEFAULT_TASK}`,
     '',
     head,
+    productLine,
     `You write the change, not the code. Root: ${directory}`,
     '',
     `Create exactly one folder, ${changes}/<change-id>/, where <change-id> is two to four kebab-case`,
@@ -78,7 +79,7 @@ export function buildSpecText({ task, directory, personaDirectory, persona, inst
     '- `design.md` — the approach, the alternatives rejected, and what it breaks',
     '- `tasks.md` — ordered steps, each one verifiable',
     '',
-    `Read ${directory}/specs/ before writing the delta: a requirement that already exists is`,
+    `Read ${join(directory, SPEC_PATH.specs)}/ before writing the delta: a requirement that already exists is`,
     'MODIFIED or REMOVED, never ADDED a second time. If the specs folder is absent, create it from',
     'what this change establishes and say so in your reply.',
     '',
@@ -120,7 +121,7 @@ export function buildTreeVerifyText({ directory, personaDirectory, persona, lang
   return [
     '# Verify the whole spec tree against the code',
     '',
-    `Read every capability file under ${directory}/specs/ — every requirement in it.`,
+    `Read every capability file under ${join(directory, SPEC_PATH.specs)}/ — every requirement in it.`,
     '',
     'For each requirement, look for the code that makes it true and say **holds**, **drifted**, or',
     '**cannot tell**, with the `file:line` you read. `drifted` means the requirement is still written',

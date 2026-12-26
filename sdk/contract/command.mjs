@@ -49,6 +49,7 @@ const KNOWN_SPEC_FIELDS = new Set([
   'skills',
   'validate',
   'early',
+  'beforeInject',
   'installSync',
   'team',
   'systemNote',
@@ -56,7 +57,7 @@ const KNOWN_SPEC_FIELDS = new Set([
   'run',
 ])
 
-const FUNCTION_FIELDS = ['buildText', 'receipt', 'run', 'validate', 'early', 'facts', 'systemNote', 'goalObjective']
+const FUNCTION_FIELDS = ['buildText', 'receipt', 'run', 'validate', 'early', 'beforeInject', 'facts', 'systemNote', 'goalObjective']
 const BOOLEAN_FIELDS = ['forceDryRun', 'followsPlan', 'structured', 'alwaysIsolated', 'installSync', 'team']
 const STRING_FIELDS = [
   'command',

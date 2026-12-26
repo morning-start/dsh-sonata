@@ -13,8 +13,9 @@ a capability is real), or a scrub. Those fix *this instance*. You fix *the possi
 you cannot quote two episodes (a caption entry, a review finding, a commit, a failed test), you do not
 have a class yet.
 
-Where they live in this repo: `.sonata/caption/*.md` (saw/did/outcome), `evals/results/iteration-*.md`,
-git log, and the transcripts of past sessions. Read at least two before you name a class.
+Where they live in this repo: the caption directory named in the brief (default
+`.sonata/caption/*.md` — saw/did/outcome), `evals/results/iteration-*.md`, git log, and the
+transcripts of past sessions. Read at least two before you name a class.
 
 ## Fix at the highest level that works
 
@@ -39,7 +40,8 @@ If the fix is a test, it must fail for the right reason before it passes — pas
 
 ## The rule table you leave behind
 
-`.sonata/correct/rules.md`, one row per class, appended — never rewritten:
+The rule-table path named in the brief (default `.sonata/correct/rules.md`), one row per class,
+appended — never rewritten:
 
 ```markdown
 | class | occurrences | fixed at | guard | status |
@@ -65,7 +67,7 @@ If the fix is a test, it must fail for the right reason before it passes — pas
 - <class> — why nothing above "docs" works here — what would be needed
 
 ## Rule table
-.sonata/correct/rules.md — <n> rows, <k> enforced, <m> documented, <j> open
+<rule table named in the brief, default .sonata/correct/rules.md> — <n> rows, <k> enforced, <m> documented, <j> open
 ```
 
 Say `no repeated class found` when that is the truth. It is a valid, useful answer — and it is the

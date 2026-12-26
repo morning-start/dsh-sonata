@@ -33,6 +33,18 @@ import { mountRoleSkills, parseFrontmatter, roleSkills } from '../src/skills.js'
 import { create, listManaged, remove, replayWorkingTree } from './worktree.js'
 import { archiveAll, archiveChange, checkChange } from '../src/spec-check.js'
 import { specDirectory } from '../src/spec.js'
+import {
+  ARTIFACT,
+  artifactDirectory,
+  artifactRelative,
+  artifactWriteScope,
+  correctRulesPath,
+  ensureSonataIgnore,
+  SONATA_DIR,
+  SONATA_GITIGNORE,
+  sonataIgnorePath,
+  specChangesDirectory,
+} from '../src/paths.js'
 import { apply, name as pluginName } from '../index.js'
 import { Journal } from '../src/journal.js'
 import {
@@ -320,6 +332,7 @@ const ROLES = {
     'When not to use',
     'What you read first',
     'The plan document',
+    'Native plan mode and the approval gate',
     'Batches and gates',
     'Models and ports',
     'Output contract',
@@ -2342,18 +2355,31 @@ test('product analyses requirements and plan plans the implementation', () => {
   assert(plan.includes('the plan is ready, approve it or change it'), 'plan ends at its own approval line')
   assert(plan.includes('Batches and gates'), 'plan owns the batch/gate protocol')
   assert(plan.includes('Never invent a requirement'), 'plan does not invent requirements')
+  assert(plan.includes('exit_plan_mode'), 'plan uses the host plan review tool')
+  assert(plan.includes('Never execute the plan yourself'), 'plan approval never turns into execution')
   assert(!plan.includes('Role table'), 'plan does not redo the product role analysis')
 })
 
-function planDefinition(config = {}) {
+function planDefinition(config = {}, services = {}) {
   const registered = []
   apply({
     effect: () => () => {},
-    get: () => undefined,
+    get: (name) => services[name],
     on: () => () => {},
     commands: { register: (definition) => registered.push(definition) },
   }, config)
   return registered.find((definition) => definition.name === 'sonata-plan')
+}
+
+function commandDefinition(commandName, config = {}, services = {}) {
+  const registered = []
+  apply({
+    effect: () => () => {},
+    get: (name) => services[name],
+    on: () => () => {},
+    commands: { register: (definition) => registered.push(definition) },
+  }, config)
+  return registered.find((definition) => definition.name === commandName)
 }
 
 await testAsync('plan: the plan directory is named and configurable', async () => {
@@ -2373,6 +2399,8 @@ await testAsync('plan: the plan directory is named and configurable', async () =
   assert(text.includes(join('C:\\work\\demo', '.sonata', 'product')), 'the product directory is named as a source')
   assert(text.includes(join('C:\\work\\demo', '.sonata', 'spec')), 'the spec directory is named as a source')
   assert(text.includes('review-mark'), 'the task travels')
+  assert(text.includes('Approval fallback'), 'a host without plan mode gets the fallback')
+  assert(!text.includes('Native plan mode'), 'no plan mode is claimed when the service is absent')
   assertUserMessage(steered[0], 'plan steer')
 
   const relative = planDefinition({ planDirectory: 'notes/plan' })
@@ -2414,6 +2442,94 @@ await testAsync('plan: a second run adds the task, not a second protocol', async
   assert(second.text.includes('.sonata'), 'the receipt names the plan directory')
 
   rmSync(store, { recursive: true, force: true })
+})
+
+await testAsync('plan: selects DSH plan mode and keeps approval plan-only', async () => {
+  const store = join(ROOT, 'tmp', 'plan-mode-journal')
+  rmSync(store, { recursive: true, force: true })
+  const calls = []
+  const registered = []
+  apply({
+    effect: () => () => {},
+    get: (name) => (name === 'planMode'
+      ? { set: (agent, active) => { calls.push([agent, active]); return 'committed' }, get: () => ({ active: true }) }
+      : undefined),
+    on: () => () => {},
+    commands: { register: (definition) => registered.push(definition) },
+  }, { reportDirectory: store })
+  const definition = registered.find((entry) => entry.name === 'sonata-plan')
+  const steered = []
+  const agent = {
+    id: 'a1',
+    session: { id: 'session-plan-mode', header: { cwd: 'C:\\work\\demo' } },
+    steer: (message) => steered.push(message),
+  }
+
+  const result = await definition.handler({ agent, rawInput: 'review-mark' })
+
+  assertEqual(calls.length, 1, 'plan mode is selected once')
+  assertEqual(calls[0][0], agent, 'for the current agent')
+  assertEqual(calls[0][1], true, 'with plan mode on')
+  const text = steered[0].content[0].text
+  assert(text.includes('Native plan mode'), 'the native plan mode section is present')
+  assert(text.includes('exit_plan_mode'), 'the host review tool is named')
+  assert(text.includes('plan-only'), 'the command states it is plan-only')
+  assert(text.includes('do NOT write the plan file yet'), 'native plan mode forbids file writes until approval')
+  assert(text.includes('do NOT carry out'), 'approval never turns into execution')
+  assert(text.includes('/sonata-caption'), 'execution is handed to caption')
+  assert(result.text.includes('DSH plan'), 'the receipt names the host plan mode')
+  assertUserMessage(steered[0], 'plan-mode steer')
+
+  rmSync(store, { recursive: true, force: true })
+})
+
+await testAsync('plan: a failing plan-mode service falls back without losing the protocol', async () => {
+  const store = join(ROOT, 'tmp', 'plan-mode-fail-journal')
+  rmSync(store, { recursive: true, force: true })
+  const registered = []
+  apply({
+    effect: () => () => {},
+    get: (name) => (name === 'planMode' ? { set: () => { throw new Error('plan mode unavailable') } } : undefined),
+    on: () => () => {},
+    commands: { register: (definition) => registered.push(definition) },
+  }, { reportDirectory: store })
+  const definition = registered.find((entry) => entry.name === 'sonata-plan')
+  const steered = []
+  const agent = { id: 'a1', session: { id: 'session-plan-mode-fail', header: { cwd: 'C:\\work\\demo' } }, steer: (m) => steered.push(m) }
+
+  const result = await definition.handler({ agent, rawInput: 'review-mark' })
+
+  assertEqual(result.kind, 'success', 'the command still succeeds')
+  assert(steered[0].content[0].text.includes('Approval fallback'), 'the plain approval line remains')
+  assert(steered[0].content[0].text.includes('What you read first'), 'the protocol is delivered')
+  rmSync(store, { recursive: true, force: true })
+})
+
+await testAsync('paths: a command creates .sonata/.gitignore before its first artifact', async () => {
+  const project = join(ROOT, 'tmp', 'sonata-ignore')
+  rmSync(project, { recursive: true, force: true })
+  mkdirSync(project, { recursive: true })
+  const store = join(project, 'journal')
+  const definition = planDefinition({ reportDirectory: store })
+  const steered = []
+  const agent = {
+    id: 'a1',
+    session: { id: 'session-sonata-ignore', header: { cwd: project } },
+    steer: (message) => steered.push(message),
+  }
+
+  const result = await definition.handler({ agent, rawInput: 'review-mark' })
+
+  assertEqual(result.kind, 'success', 'the command still succeeds')
+  const ignore = join(project, '.sonata', '.gitignore')
+  assert(existsSync(ignore), '.sonata/.gitignore is created')
+  assertEqual(readFileSync(ignore, 'utf8'), SONATA_GITIGNORE, 'the file ignores every artifact in .sonata')
+  assertEqual(SONATA_GITIGNORE.trim(), '*', 'one star is the whole rule')
+
+  writeFileSync(ignore, '# custom rule\n*.tmp\n')
+  assertEqual(ensureSonataIgnore(project), false, 'an existing ignore file is left alone')
+  assertEqual(readFileSync(ignore, 'utf8'), '# custom rule\n*.tmp\n', 'custom rules are not overwritten')
+  rmSync(project, { recursive: true, force: true })
 })
 
 test('spec: the shape check catches what a model would miss', () => {
@@ -2603,8 +2719,75 @@ test('artifacts live under .sonata, one folder per kind', () => {
   const plan = planDefinition()
   assert(product !== undefined && plan !== undefined, 'both commands are registered')
   const correct = read('index.js')
-  assert(correct.includes('.sonata/correct/rules.md'), 'the correct rule table lives under .sonata/correct')
+  assert(correct.includes('correctRulesPath(cwd)'), 'the correct rule table path comes from src/paths.js')
   assert(correct.includes('resolveArtifactDirectory'), 'directory defaults come from one helper')
+})
+
+test('paths: one module owns every artifact location and filename', () => {
+  const cwd = join(ROOT, 'tmp', 'path-owner')
+  assertEqual(SONATA_DIR, '.sonata', 'root')
+  assertEqual(ARTIFACT.product, 'product', 'product folder')
+  assertEqual(ARTIFACT.plan, 'plan', 'plan folder')
+  assertEqual(ARTIFACT.spec, 'spec', 'spec folder')
+  assertEqual(ARTIFACT.caption, 'caption', 'caption folder')
+  assertEqual(ARTIFACT.correct, 'correct', 'correct folder')
+  assertEqual(artifactRelative(ARTIFACT.plan), '.sonata/plan', 'relative artifact spelling')
+  assertEqual(artifactWriteScope(ARTIFACT.correct), '.sonata/correct/**', 'write scope')
+  assertEqual(artifactDirectory(cwd, ARTIFACT.caption), join(cwd, '.sonata', 'caption'), 'absolute artifact directory')
+  assertEqual(sonataIgnorePath(cwd), join(cwd, '.sonata', '.gitignore'), 'ignore file')
+  assertEqual(correctRulesPath(cwd), join(cwd, '.sonata', 'correct', 'rules.md'), 'correct rule table')
+  assertEqual(specChangesDirectory(cwd), join(cwd, '.sonata', 'spec', 'changes'), 'spec changes folder')
+  assertEqual(specDirectory(cwd), artifactDirectory(cwd, ARTIFACT.spec), 'spec re-export still comes from paths.js')
+})
+
+test('paths: no product code outside src/paths.js spells the artifact root', () => {
+  const files = [
+    'index.js',
+    ...readdirSync(join(ROOT, 'src'))
+      .filter((file) => file.endsWith('.js') && file !== 'paths.js')
+      .map((file) => join('src', file)),
+  ]
+  for (const file of files) {
+    assert(!read(file).includes('.sonata'), `${file} spells the artifact root outside src/paths.js`)
+  }
+})
+
+await testAsync('coordination: command briefs name the artifact folders they consume', async () => {
+  const project = join(ROOT, 'tmp', 'coordination-paths')
+  rmSync(project, { recursive: true, force: true })
+  mkdirSync(project, { recursive: true })
+  const store = join(project, 'journal')
+
+  const productSteered = []
+  const productAgent = { id: 'p1', session: { id: 'session-coord-product', header: { cwd: project } }, steer: (m) => productSteered.push(m) }
+  await commandDefinition('sonata-product', { reportDirectory: store }).handler({ agent: productAgent, rawInput: 'x' })
+  assert(productSteered[0].content[0].text.includes(join(project, '.sonata', 'spec')), 'product brief names the spec tree it checks before handoff')
+
+  const specSteered = []
+  const specAgent = { id: 's1', session: { id: 'session-coord-spec', header: { cwd: project } }, steer: (m) => specSteered.push(m) }
+  await commandDefinition('sonata-spec', { reportDirectory: store, productDirectory: 'notes/product' }).handler({ agent: specAgent, rawInput: 'x' })
+  assert(specSteered[0].content[0].text.includes(join(project, 'notes', 'product')), 'spec brief names the configured product directory it reads')
+
+  const planDir = join(project, 'notes', 'plan')
+  mkdirSync(planDir, { recursive: true })
+  writeFileSync(join(planDir, 'review-mark.md'), '# Plan: review-mark\n')
+  const captionSteered = []
+  const captionAgent = { id: 'c1', session: { id: 'session-coord-caption', header: { cwd: project } }, steer: (m) => captionSteered.push(m) }
+  await commandDefinition('sonata-caption', { reportDirectory: join(project, 'journal-caption'), planDirectory: 'notes/plan' })
+    .handler({ agent: captionAgent, rawInput: 'review-mark' })
+  const captionText = captionSteered[0].content[0].text
+  assert(captionText.includes(`Plan directory: ${planDir}`), 'caption brief names the configured plan directory')
+  assert(captionText.includes(`Approved plan: ${join(planDir, 'review-mark.md')}`), 'caption resolves the plan slug handed off by /sonata-plan')
+
+  const correctSteered = []
+  const correctAgent = { id: 'k1', session: { id: 'session-coord-correct', header: { cwd: project } }, steer: (m) => correctSteered.push(m) }
+  await commandDefinition('sonata-correct', { reportDirectory: join(project, 'journal-correct'), ledgerDirectory: 'notes/caption' })
+    .handler({ agent: correctAgent, rawInput: 'x' })
+  const correctText = correctSteered[0].content[0].text
+  assert(correctText.includes(join(project, 'notes', 'caption')), 'correct reads the configured caption directory')
+  assert(correctText.includes(join(project, '.sonata', 'correct', 'rules.md')), 'correct writes its table under .sonata/correct')
+
+  rmSync(project, { recursive: true, force: true })
 })
 
 await testAsync('product: the tier is chosen and the documents go to the design directory', async () => {
@@ -3028,6 +3211,10 @@ test('sdk: contract validates and normalizes a command declaration', () => {
   const bad = validateCommandSpec({ name: 'Bad Name', kind: 'nope', descriptionKey: 'x', defaultScop: 'branch' })
   assert(bad.problems.some((problem) => problem.code === 'invalid-name'), 'name pattern')
   assert(bad.problems.some((problem) => problem.code === 'unknown-field'), 'unknown field is reported, not defaulted')
+  const hooked = validateCommandSpec({
+    name: 'hooked', kind: 'inject', description: 'Hooked', buildText: () => '', receipt: () => '', beforeInject: () => {},
+  })
+  assert(hooked.ok, 'beforeInject is a known inject hook')
 
   const pack = defineCommandPack({
     id: 'probe-pack',

@@ -91,8 +91,10 @@ asks why batch 3 comes before batch 4.
 
 ## What the approved plan becomes
 
-The last line of this role's reply is fixed ("the plan is ready, approve it or change it"), so the
-routing decision is the sentence **after** approval. Exactly one of these, never two:
+Approval arrives either through DSH plan mode's `exit_plan_mode` review or, without that host
+service, through the fixed line ("the plan is ready, approve it or change it"). Either way it
+**only closes the planning command** — it is not permission to start building. The routing
+decision is the sentence **after** approval. Exactly one of these, never two:
 
 - an approved plan executed as it stands → `/sonata-caption`, with the plan path as its task
 - a batch that needs a written requirement before anyone writes code → `/sonata-spec`

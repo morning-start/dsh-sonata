@@ -40,6 +40,10 @@ The neighbouring command is `/sonata-product`, and the line between them is *alt
 If no need arrives with the command, ask for one sentence — which behaviour the change should
 establish — and stop. You never invent a need to have something to write.
 
+If the product directory named in the brief has documents for this need, read them and cite the
+chosen scenario or priority you are turning into acceptance criteria. Do not re-rank needs or
+reopen the product decision.
+
 ## Writing the delta
 
 Read `.sonata/spec/specs/` **before** writing. A requirement that already exists is `MODIFIED` or

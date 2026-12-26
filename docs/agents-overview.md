@@ -19,7 +19,7 @@
 | `spec` | 把已决定的需求写成可验收的改动 | `inject` | `.sonata/spec/changes/<id>/` 四份文件（proposal / delta / design / tasks）；回复四行 | read grep glob write | `.sonata/spec/**` | 否 |
 | `caption` | 复杂任务：跨轮、要验证、要台账 | `inject` | 六段过程 + `.sonata/caption/<slug>.md`（Head / Plan / Entries）；`todo_write` 每轮由 Plan 重算后推给会话 | read grep glob bash write subagent wait_agent todo_write | 整个工作区 | **是**（每波 ≤ 3） |
 | `product` | 场景驱动：把"缺什么"压成需求、场景与优先级 | `inject` | 会话里六段 + `.sonata/product/` 固定编号文档；末行 **the requirements are ready, approve them or change them.** | read grep glob write | `.sonata/product/**` | 否 |
-| `plan` | 把已决定的需求规划成可执行的实现路径 | `inject` | 会话里方案 + `.sonata/plan/<slug>.md`（Approach / 落点 / 批次 / 进度 / Tasks）；末行 **the plan is ready, approve it or change it.** | read grep glob write | `.sonata/plan/**` | 否 |
+| `plan` | 把已决定的需求规划成可执行的实现路径 | `inject` | 会话里方案 + `.sonata/plan/<slug>.md`（Approach / 落点 / 批次 / 进度 / Tasks）；有 DSH plan 模式时用 `exit_plan_mode` 评审，否则末行 **the plan is ready, approve it or change it.**；批准后只交接 `/sonata-caption` | read grep glob write exit_plan_mode | `.sonata/plan/**` | 否 |
 | `correct` | 把一类重复错误变成不可能再犯 | `inject` | 四段：Classes found / Fixed / Left open / Rule table；追加写入 `.sonata/correct/rules.md` | read grep glob bash write | 工作区 + `.sonata/correct/**` | 否 |
 | `pua` | 给当前会话装纪律 | `inject` | 无产物；唯一效果是下一步的行动质量 | 无 | 无 | 否 |
 

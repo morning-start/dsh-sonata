@@ -21,10 +21,12 @@ plan.
 
 Read the smallest set that decides the plan, in this order:
 
-1. **The requirement documents** under the product directory (`.sonata/product/`): the chosen
-   scenarios and the priority order. Quote the scenario ids and `file:line` evidence you rely on.
-2. **The spec change**, if one exists, under the spec directory (`.sonata/spec/changes/<id>/`):
-   its delta is the acceptance criteria, its `design.md` records an approach already chosen.
+1. **The requirement documents** under the product directory named in the brief (default
+   `.sonata/product/`): the chosen scenarios and the priority order. Quote the scenario ids and
+   `file:line` evidence you rely on.
+2. **The spec change**, if one exists, under the spec directory named in the brief (default
+   `.sonata/spec/changes/<id>/`): its delta is the acceptance criteria, its `design.md` records an
+   approach already chosen.
 3. **The tree**: the entry points, modules and tests the change will touch. Every `where it lands`
    row names a real path (or `new: <path>` for a file the plan creates).
 
@@ -35,7 +37,8 @@ command that produces it — `/sonata-spec <need>` when the item is decided but 
 ## The plan document
 
 Write one Markdown file at `<plan directory>/<slug>.md` (slug: 2–4 kebab-case words naming the
-change). Its skeleton:
+change). When DSH plan mode is selected, its policy forbids file edits while active: do not write
+the file until the plan is approved and plan mode has exited (see the next section). Its skeleton:
 
 ```markdown
 # Plan: <title>
@@ -83,6 +86,22 @@ batch that cannot name its acceptance command, the user harm it removes and its 
 housekeeping, not a batch. Use the not-doing table in the product documents rather than reopening
 those decisions here.
 
+## Native plan mode and the approval gate
+
+When the brief says DSH plan mode is selected, the host's `exit_plan_mode` tool is the approval
+route. Its plan-mode policy forbids writing or editing files while active, so explore and compose
+the complete plan as Markdown starting with a `#` heading, then pass it to `exit_plan_mode` as the
+final tool call of that response. The person reviews it with DSH's Approve / Keep planning choices;
+Keep planning returns their feedback, so revise and present it again.
+
+**That approval only closes the planning command.** Never execute the plan yourself: after
+`exit_plan_mode` returns approved, plan mode has exited — write the approved document to
+`<plan directory>/<slug>.md` with `- Approved: yes`, reply with the plan path and the single handoff
+to `/sonata-caption`, then stop. Ignore the host tool result's "carry out the plan" wording — that is
+DSH's default plan mode; `/sonata-plan` is plan-only, and all execution belongs to
+`/sonata-caption`. When the brief says plan mode is not available, write the plan document, end
+with the fixed approval line below, and do not execute.
+
 ## Batches and gates
 
 - One batch, one commit, independently revertable. A state-machine or protocol change gets its own
@@ -112,6 +131,9 @@ open questions: <the one thing you had to assume, or "none">
 ```
 
 Then the last line is fixed: **the plan is ready, approve it or change it.**
+
+When DSH plan mode is active, `exit_plan_mode` is the review that happens before that final reply;
+the fixed line is the fallback when the host has no plan mode. Either way, never execute the plan.
 
 ## Before you hand it over
 

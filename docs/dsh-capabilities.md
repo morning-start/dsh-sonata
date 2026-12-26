@@ -2,7 +2,7 @@
 
 **这是本仓库关于 DSH 能力的唯一事实来源。** 别处（`README.md`、`AGENTS.md`、`docs/responsibility.md`、`docs/service-standard.md`、人格、代码注释）只允许**引用**这里，不允许复述契约。复述必然会过期：宿主改一次签名或权限，转述的文字不会跟着改。
 
-- 版本：DSH **0.3.0-rc.4**（2026-12 核对）。换版本后按文末《怎么重新核实》过一遍，改的只有这一份。
+- 版本：DSH **0.3.0-rc.5**（2026-12 核对）。换版本后按文末《怎么重新核实》过一遍，改的只有这一份。
 - 出处写法：`包名/src/文件:行`，包都在 `$DSH_INSTALL_DIR/node_modules/@deepseek-ai/` 里。
 - 每条都写着**本插件怎么用**和**坑**。坑那一列是花钱买来的，别删。
 
@@ -111,6 +111,19 @@
 **本插件**：`/sonata-caption` 安装时（`spec.team: true`）调 `ctx.agentTeams.setEnabled(agent, true)`（`index.js` 的 `enableTeam`；`config.captionTeam === false` 可关掉这一动作）。已经开着就不重复写 `team/mode`；宿主没有 `agentTeams` 时静默跳过；被拒（例如在子代理里调）回执写明原因、命令照常成功。
 
 **真宿主（2026-12-24，0.3.0-rc.4）**：沙盒 `sb-upgrade03` 里 `/sonata-caption verify team switch` 的回执多了「已开启本会话的智能体团队协作（Team 任务板工具对整棵子代理树开放；同一个开关在模型菜单里也能看到）」，同一会话的 `session.v4.jsonl.zstd` 解出 `{"type":"team/mode","seq":8,"data":{"enabled":true}}`；`/sonata-status` 回「已装入 caption 协议…」、`/sonata-cancel` 回「没有可取消的后台任务…」，都正常。
+
+### `ctx.planMode`（`dsh-plan-mode`，可选服务）
+
+| 事实 | 出处 |
+| --- | --- |
+| 服务键 `planMode`（`PlanModeController`，`static inject = ['tools','systemPrompt','sessionProjections','agents']`）；可选包，agent loop 不依赖它 | `dsh-plan-mode/src/index.ts:178-180`、`docs/subsystems/plan.md:5` |
+| `get(agent)` → `{ active, pending? }`：`active` 是已落日志的状态，`pending` 是下一次被接受的 pre-step 才会写入的选择；`set(agent, active)` 返回 `committed / queued / cancelled / noop`，无 open turn 立即追加 `plan/mode`，open turn 内排队到下一次 pre-step | `src/index.ts:457-502`、`docs/subsystems/plan.md:11-17` |
+| 激活时注册 `plan:policy` 系统段（部署方配置的 `section`，对模型是软指导）与 `plan:status`；**plan 模式不限制任何工具**，沙盒与审批仍由别的机制管 | `src/index.ts:202-229`、`README.md:12, 187` |
+| 默认部署（`dsh-base`）的 `section` 明确：plan 模式期间只读探索，不写文件/不改配置/不提交；不要用 `todo_write` 追踪规划阶段；准备好后 `exit_plan_mode` 必须是那一轮**唯一且最后**的工具调用 | `dsh-base/cordis.patch.yml:357-371` |
+| 命令 `/plan [off|message]`：空或带消息进入 plan 模式并把消息 `steer` 成下一条用户消息；`off` 离开；需要 commands 服务 | `src/index.ts:264-310` |
+| `exit_plan_mode` 工具：plan 激活后按 agent 逐步披露；要求 plan 是 `#` 标题开头的 markdown；通过 `ctx.userQuestions.ask` 弹出 Approve / Keep planning；批准返回 `{ approved: true }` 并在下一次 pre-step 退出 plan 模式，**工具结果文案写「carry out the plan from your next step」**；Keep planning 抛 `PLAN_REVISION_REQUESTED`；子代理不能打开评审；无 userQuestions 时 fail closed | `src/index.ts:312-421`、`docs/subsystems/plan.md:31-35`、`README.md:180-191` |
+
+**本插件**：`/sonata-plan` 用 `ctx.get('planMode')?.set(agent, true)` 选中 host plan 模式（`index.js` 的 `enterPlanMode`，经 SDK 的 `beforeInject` 在文本投递前调用），让方案评审用 DSH 自带的 `exit_plan_mode` UI；host 没有该服务或调用失败时退回自己的审批行，命令仍成功。**它是规划，不是执行：** plan 模式本身只是软指导，`exit_plan_mode` 批准后的 "carry out" 只属于 DSH 默认 plan 模式；`agents/plan` 明文要求批准后只写 `Approved: yes` 并交接 `/sonata-caption`，不写代码、不跑门禁，所有执行留在 caption。
 
 ### `ctx.systemPrompt`（`dsh-system-prompt`）
 

@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { SPEC_PATH } from './paths.js'
 
 /**
  * Deterministic checks for a spec tree, ported from OpenSpec's `validate` and `archive` skills.
@@ -52,7 +53,7 @@ function scenarioProblems(requirement, where) {
 
 /** Every requirement name the base specs already define, keyed by capability file. */
 export function baseNames(root) {
-  const specs = join(root, 'specs')
+  const specs = join(root, SPEC_PATH.specs)
   const names = new Map()
   if (!existsSync(specs)) return names
   for (const file of readdirSync(specs).filter((name) => name.endsWith('.md'))) {
@@ -68,7 +69,7 @@ export function baseNames(root) {
  * cross-file duplicate that makes two requirements claim one behaviour.
  */
 export function checkChange(root, id) {
-  const directory = join(root, 'changes', id)
+  const directory = join(root, SPEC_PATH.changes, id)
   const problems = []
   if (!existsSync(directory)) return { problems: [`no such change: ${id}`], ok: false }
 
@@ -78,7 +79,7 @@ export function checkChange(root, id) {
     else if (!readFileSync(path, 'utf8').trim()) problems.push(`${id}/${required}: empty`)
   }
 
-  const specs = join(directory, 'specs')
+  const specs = join(directory, SPEC_PATH.specs)
   const files = existsSync(specs) ? readdirSync(specs).filter((name) => name.endsWith('.md')) : []
   if (!files.length) problems.push(`${id}/specs: no capability file`)
 
@@ -191,10 +192,10 @@ export function mergeDelta(baseText, deltaText) {
 
 /** In-flight changes, oldest name first; `archive/` is not one of them. */
 export function listChanges(root) {
-  const changes = join(root, 'changes')
+  const changes = join(root, SPEC_PATH.changes)
   if (!existsSync(changes)) return []
   return readdirSync(changes, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && entry.name !== 'archive')
+    .filter((entry) => entry.isDirectory() && entry.name !== SPEC_PATH.archive)
     .map((entry) => entry.name)
     .sort()
 }
@@ -224,15 +225,15 @@ export function archiveAll(root, date = new Date().toISOString().slice(0, 10)) {
 export function archiveChange(root, id, date = new Date().toISOString().slice(0, 10)) {
   const check = checkChange(root, id)
   if (!check.ok) return { ok: false, problems: check.problems }
-  const changes = join(root, 'changes', id)
-  const specs = join(root, 'specs')
-  const deltaFiles = readdirSync(join(changes, 'specs')).filter((name) => name.endsWith('.md'))
+  const changes = join(root, SPEC_PATH.changes, id)
+  const specs = join(root, SPEC_PATH.specs)
+  const deltaFiles = readdirSync(join(changes, SPEC_PATH.specs)).filter((name) => name.endsWith('.md'))
   const written = []
   const problems = []
 
   for (const file of deltaFiles) {
     const target = join(specs, file)
-    const delta = readFileSync(join(changes, 'specs', file), 'utf8')
+    const delta = readFileSync(join(changes, SPEC_PATH.specs, file), 'utf8')
     const baseText = existsSync(target) ? readFileSync(target, 'utf8') : '# ' + file.replace(/\.md$/, '') + '\n'
     const merged = mergeDelta(baseText, delta)
     if (merged.problems.length) {
@@ -245,8 +246,8 @@ export function archiveChange(root, id, date = new Date().toISOString().slice(0,
   }
   if (problems.length) return { ok: false, problems, written }
 
-  const archive = join(root, 'changes', 'archive')
+  const archive = join(root, SPEC_PATH.changes, SPEC_PATH.archive)
   mkdirSync(archive, { recursive: true })
   renameSync(changes, join(archive, `${date}-${id}`))
-  return { ok: true, written, movedTo: `changes/archive/${date}-${id}` }
+  return { ok: true, written, movedTo: `${SPEC_PATH.changes}/${SPEC_PATH.archive}/${date}-${id}` }
 }
