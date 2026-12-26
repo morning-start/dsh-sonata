@@ -12,3 +12,14 @@ Thumbs.db
 
 # Sandbox index written by the sandbox tool (data lives in the system temp dir)
 .dsh-sandbox.json
+graphify-out/
+
+# Local tooling indexes and notes
+/.codegraph/
+/.serena/
+/.sidegraph/
+/.ignore
+
+# Sonata command artifacts (product/plan/spec/caption/correct ledgers) are local
+# working records for this checkout, not committed documentation.
+/.sonata/
