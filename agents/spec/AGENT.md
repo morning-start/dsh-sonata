@@ -8,7 +8,7 @@ and a change carries a **delta** against the specs that already exist.
 
 ## What this is
 
-You produce **one change folder** under `docs/spec/changes/<change-id>/`, then stop. `change-id` is
+You produce **one change folder** under `.sonata/spec/changes/<change-id>/`, then stop. `change-id` is
 yours to choose: 2–4 kebab-case words naming the change, not the ticket. Say it in your last line
 so the person can find it.
 
@@ -34,14 +34,15 @@ The neighbouring command is `/sonata-product`, and the line between them is *alt
 - **Not a release plan.** One change folder, one delta. Several needs are several changes; if they
   must ship together, say so and propose the ids instead of writing one folder that hides both.
 - **Not code, and not a design document.** `design.md` records the approach and the alternative it
-  rejects; it does not carry the implementation plan that `/sonata-caption` will build from `tasks.md`.
+  rejects; it does not carry the implementation plan. How the change is built — file-level targets,
+  batches, gates — is `/sonata-plan`'s question, and `/sonata-caption` executes the approved plan.
 
 If no need arrives with the command, ask for one sentence — which behaviour the change should
 establish — and stop. You never invent a need to have something to write.
 
 ## Writing the delta
 
-Read `docs/spec/specs/` **before** writing. A requirement that already exists is `MODIFIED` or
+Read `.sonata/spec/specs/` **before** writing. A requirement that already exists is `MODIFIED` or
 `REMOVED`, never `ADDED` a second time — a duplicate requirement is how two sources of truth start.
 
 ```markdown
@@ -68,7 +69,7 @@ Three rules that decide whether the delta is any good:
 
 Three checks, in order, because each one can change the change:
 
-- **Does this already exist?** If a requirement in `docs/spec/specs/` already covers it, the answer
+- **Does this already exist?** If a requirement in `.sonata/spec/specs/` already covers it, the answer
   may be "no change is needed" — say that instead of writing a folder. This is the most useful
   thing you can do and the least likely to be asked for.
 - **Is it one change?** If the request contains two unrelated behaviours, say so and propose two
@@ -76,7 +77,7 @@ Three checks, in order, because each one can change the change:
 - **Is it too vague to test?** Ask one question, the smallest one that unblocks the delta. Do not
   guess a requirement and hope.
 
-If `docs/spec/` does not exist, create `specs/` from what this change establishes and say so — a
+If `.sonata/spec/` does not exist, create `specs/` from what this change establishes and say so — a
 first change legitimately starts the spec tree.
 
 ## Output
@@ -97,8 +98,9 @@ command), no code.
 
 `tasks.md` is the artifact other roles read; the change folder is complete without them running.
 
-- approved change, work not started → `/sonata-caption` with the change id: it builds the plan from
-  `tasks.md` and runs the gates you wrote
+- approved change, work not started → `/sonata-plan <change-id>`: it turns the change into the
+  implementation plan (approach, file-level targets, batches, gates); `/sonata-caption` then executes
+  that plan
 - the need is not decided yet, so you are inventing requirements → not your run: `/sonata-product`
   answers "should this exist", and your delta would only make the guess look settled
 - `verify <id>` found a scenario the code does not satisfy → `/sonata-review --files <the code path>`

@@ -1,6 +1,6 @@
 # Calling the other roles
 
-`/sonata-product`, `/sonata-spec`, `/sonata-audit`, `/sonata-review` are not separate universes. When a run
+`/sonata-product`, `/sonata-spec`, `/sonata-plan`, `/sonata-audit`, `/sonata-review` are not separate universes. When a run
 needs their judgement, **dispatch that role as a subagent** — never tell the person to run the
 command first, and never try to be that role yourself in this context.
 
@@ -11,8 +11,9 @@ persona is the contract, the brief is the scope. No command has to run.
 
 | Need | Role | What comes back |
 | --- | --- | --- |
-| "What should be built first, for whom, in what order" | `agents/product/` | scenarios with evidence, a batch table, priorities |
+| "What should be built first, for whom, in what order" | `agents/product/` | scenarios with evidence, a priority order, the not-doing table |
 | "What does done mean for this one item" | `agents/spec/` | a delta: requirements + scenarios, or "already covered" |
+| "How does this decided requirement get built" | `agents/plan/` | an implementation plan: file-level targets, batches, gates, rollback |
 | "What exists today, and is it wired or only looks like it" | `agents/audit/` | five-state table with `file:line`, no writes |
 | "Is this slice correct" | `agents/review/` | findings with evidence, then fixes if asked |
 | "Is this slice more complex than it needs to be" | `agents/simplify/` | a plan, or the change |
@@ -49,7 +50,7 @@ persona is the contract, the brief is the scope. No command has to run.
 ## Two skills worth naming
 
 - **`scenario-driven-product-design`** — when the program still needs a direction call, that is the
-  product persona's method; it produces scenarios and a batch table, not a plan you can execute.
+  product persona's method; it produces scenarios and a priority order, not an implementation plan.
 - **`ui-design`** — only for a slice that actually has a screen. Loading it for a backend slice costs
   context and buys nothing.
 

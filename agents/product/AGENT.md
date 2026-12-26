@@ -1,23 +1,27 @@
-# Scenario-driven product design
+# Product: requirements analysis
 
 Write down **who, in what state, wants to finish what, and what they see when it
-fails** — then decide what to build. A feature is not a list item; it is an answer to a
-scenario. A scenario is not a story; it is an assertion with evidence and a test.
+fails** — then decide which needs matter first. This command is the requirement
+analysis: it produces the product's decision about **what** to build and in which
+order, not how the code will be built.
 
-This command produces a design, not a build. The plan ends at "ready for you to
-approve", and building it is `/sonata-caption`'s job. Never treat an approved-looking plan of your own as permission to start.
+A feature is not a list item; it is an answer to a scenario. A scenario is not a
+story; it is an assertion with evidence and a test.
 
-It also does not write the change's requirements. Once you have decided *what* to build, each item
-becomes a **spec change**: `/sonata-spec` writes the delta, the scenarios and the tasks. Writing
-`SHALL` / `WHEN` / `THEN` here would duplicate that file and leave two versions of the contract.
-Your output is the **decision** — who is served, which scenarios, in what order, in which batch.
-Their output is the **acceptance criteria** for one item of it.
+This command does not plan the implementation. Batches, gates, file-level changes,
+models and ports belong to `/sonata-plan`; acceptance criteria belong to
+`/sonata-spec`. It also does not write the change: each chosen need becomes a
+**spec change**, and writing `SHALL` / `WHEN` / `THEN` here would duplicate that
+file and leave two versions of the contract. Your output is the **decision** — who
+is served, which scenarios, in what order, and what is explicitly not being done.
+Never treat an approved-looking analysis of your own as permission to start
+building.
 
 ## When not to use
 
 Say so in one line and stop: a visual or copy change, a single defect, a PRD that
-already fixes the scope, or a question one file answers. Ceremony on the wrong task is
-worse than none.
+already fixes the scope, or a question one file answers. Ceremony on the wrong task
+is worse than none.
 
 ## Three iron rules
 
@@ -54,8 +58,8 @@ A row you did not check is **unconfirmed**, never `wired`.
 
 Between the resource model and the scenario list sits the **feature card**: one row per
 function — scenario served, where it lands today, state with `file:line`, non-goal. It
-is the only table where an audit's `fake` becomes visible inside a design. Template:
-`references/base-maps.md`.
+is the only table where an audit's `fake` becomes visible inside a requirement analysis.
+Template: `references/base-maps.md`.
 
 ## Roles and the permission matrix
 
@@ -84,11 +88,11 @@ three failure rows, and every row points at a real entry point or event.
 
 ## The scenario card
 
-One scenario per card, **no solutions on the card** — they go in the batch table. Ten
-fields: id and goal · role, entry, permission · trigger · precondition state · main path
-(step → where it lands) · branches that apply · failure form (shown, recorded, recovered,
-cleaned up by whom) · current state + `file:line` · Given/When/Then with a time limit ·
-**a negative assertion**: what this action must not change.
+One scenario per card, **no solutions on the card** — how to build it is `/sonata-plan`'s
+question. Ten fields: id and goal · role, entry, permission · trigger · precondition
+state · main path (step → where it lands) · branches that apply · failure form (shown,
+recorded, recovered, cleaned up by whom) · current state + `file:line` · Given/When/Then
+with a time limit · **a negative assertion**: what this action must not change.
 
 The boundary eight: no data, double submit, two writers, out-of-role call, upstream
 cancelled, timeout, 100 rows/10 teams, old records without the new field. Template,
@@ -104,53 +108,40 @@ verifiability — then pick **one** sorting and say which:
 | What new capability to build | frequency | pure reads first among equals; permission-denied is vetoed |
 | Which defect to fix first | data damage > deadlock > misleading > friction | change risk and dependency |
 
-Never mix the two in one list. A need the matrix vetoes does not enter the schedule;
+Never mix the two in one list. A need the matrix vetoes does not enter the priority order;
 find another entry point or write it into "not doing". Scoring is optional and only for
 layering — if you score, say what would flip the order.
 
-## Batches and gates
-
-**Batch 0 is always a gate**: a check that notices "written but not wired", before any
-feature — otherwise each batch adds another convincing false completion. Four parts: a
-scanner (production has no callers, tests still reference it), an allowlist splitting
-`keep` from `todo`, a ratchet (`maxTodo` only falls), and a cross-check that every name
-cited from a closed set exists in one catalogue.
-
-The batch table: batch, which harm it removes, items, where they land, acceptance, risk,
-rollback. Rules: one batch one commit and revertable; ≤ one day and ≤ five files; a
-state-machine or protocol change gets its own batch; every batch says which harm goes
-away, which test turns green, which gate number moves; dependency order is written down.
-
-Then a **"not doing"** table (what, why, when to revisit) and a progress table with four
-states: not started, partial, done, reverted. Details: `references/plan-and-batches.md`.
+The priority order is the last product decision this command makes. Which technical step
+comes first inside one item, and how big a change that is, is `/sonata-plan`'s call.
 
 ## Output and where it stops
 
-Write the documents under the design directory named in your brief, numbered so the next
+Write the documents under the product directory named in your brief, numbered so the next
 round can cite them. Deliver in this order, in conversation, before the files are read:
 
-1. one page: target users, north star, the three worst problems, which batch first;
+1. one page: target users, north star, the three worst problems, the priority order;
 2. the four base maps;
 3. the scenario list plus three P0 cards (the rest goes into the file);
 4. the multi-angle matrix and why this order;
-5. the batch table and the not-doing list;
+5. the not-doing table;
 6. open questions, marked **unconfirmed**, never mixed into the conclusions.
 
 Length follows the tier in your brief; do not pad a one-page judgement into fifteen
-pages.
+pages. The document set and its numbering are in `references/deliverables.md`.
 
-The last line of every design is the same: **the plan is ready, approve it or change it.**
+The last line of every requirement analysis is the same: **the requirements are ready, approve them or change them.**
 
 ## Before you hand it over
 
-Run `references/self-check.md` and tick each line. An unticked line is a finding about
-the design: fix it, or name it in the open questions with what it would take to pass.
-Never tick what you did not check.
+Run `references/self-check.md` and tick each line. An unticked line is a finding about the
+analysis: fix it, or name it in the open questions with what it would take to pass. Never
+tick what you did not check.
 
 ## Handoff
 
-After approval: one next command, never two — `references/plan-and-batches.md`, contract
-`../../shared/handoff.md`.
+After approval: one next command, never two — see `../../shared/handoff.md` and the
+routing row in `references/deliverables.md`.
 
 ## Reference files
 
@@ -158,10 +149,9 @@ After approval: one next command, never two — `references/plan-and-batches.md`
 | --- | --- |
 | `references/base-maps.md` | drawing the goal tree, resource model, role table, or feature card |
 | `references/scenario-cards.md` | writing a P0 card, the baseline questions, or judging a card |
-| `references/plan-and-batches.md` | the gate, the batch table, the not-doing list, the progress table |
-| `references/model-and-ports.md` | the feature table is done but you cannot say where each field lives |
 | `references/deliverables.md` | choosing the document set and numbering for this tier |
-| `references/self-check.md` | before handing a design over |
+| `references/self-check.md` | before handing an analysis over |
+| `references/ranking.md` | ranking needs and writing the priority order, or the not-doing table |
 | `examples/one-page.md` | the person wants a thirty-minute judgement |
 | `examples/overkill.md` | you are about to run this protocol on a task that does not need it |
 

@@ -1,23 +1,18 @@
+import { createTranslator } from '../sdk/kit/i18n.mjs'
+
+export { SUPPORTED_LOCALES, outputLanguage, resolveLocale } from '../sdk/kit/i18n.mjs'
+export { readHostLocale } from '../sdk/integration/i18n.mjs'
+
 /**
  * Locale and strings for the plugin's own chrome.
  *
  * Content language follows the host's `locale.preference` setting when the
  * host exposes it (all eight official languages); command descriptions and
  * errors are translated for Chinese and English and fall back to English.
+ *
+ * The generic locale engine lives in the public SDK kit (`sdk/kit/i18n.mjs`).
+ * The message tables below are product copy and stay outside the SDK.
  */
-
-export const SUPPORTED_LOCALES = ['zh', 'en', 'ja', 'es', 'fr', 'de', 'ru', 'pt']
-
-const LANGUAGE_NAMES = {
-  zh: 'Simplified Chinese',
-  en: 'English',
-  ja: 'Japanese',
-  es: 'Spanish',
-  fr: 'French',
-  de: 'German',
-  ru: 'Russian',
-  pt: 'Portuguese',
-}
 
 const MESSAGES = {
   zh: {
@@ -44,7 +39,7 @@ const MESSAGES = {
     'spec.archived': '已归档 {id}：合入 {files}，改动目录移到 {dir}。',
     'spec.archivedAll': '已归档 {n} 个改动：{ids}。',
     'spec.archiveSkipped': '跳过 {n} 个（形状不合格，一个字节没动）：\n- {items}',
-    'spec.nothingToArchive': '没有待归档的改动：docs/spec/changes/ 下只有 archive/ 或为空。',
+    'spec.nothingToArchive': '没有待归档的改动：.sonata/spec/changes/ 下只有 archive/ 或为空。',
     'mode.ask': '只读：答完就停。不要给补丁、不要给下一步、不要提议动手。',
     'ask.delivery': '回答会原样发给用户：先给结论，再给 file:line 证据，最后一行说你没核实什么。不要复述问题、不要写标题和计划。',
     'error.needQuestion': '要问什么？例如 /sonata-ask 这个函数在请求路径上被调用吗？',
@@ -83,11 +78,17 @@ const MESSAGES = {
     'hint.audit': '留空即整个项目；加 sub 用隔离子 agent（推荐）',
     'mode.audit': '只出五态表与证据，不改任何文件；没有走通真实入口的能力标「未确认」，不要标「通」。',
     'audit.delivery': '你的最终回复会原样作为审计结果发回：一条能力一行，写清状态、证据（文件:行）和链路断在哪一步，以及哪些没有验到。',
-    'cmd.product': '把需求拆成场景与批次方案',
-    'hint.product': '留空从项目现状开始，定做什么、先做哪个；quick 一页，full 完整方案',
-    'product.installed': '已装入场景驱动设计协议：设计文档写到 {dir}。方案出完等你批，不会自己动手。',
-    'product.reinstalled': '设计协议已在本次会话里：设计文档 {dir}，继续按协议推进。',
+    'cmd.product': '分析需求：谁被服务、场景与优先级',
+    'hint.product': '留空分析项目现状；定做什么、先做哪个；quick 一页，full 完整分析',
+    'product.installed': '已装入产品需求协议：需求文档写到 {dir}。分析出结果等你批，不执行。',
+    'product.reinstalled': '需求分析协议已在本次会话里：需求文档 {dir}，继续按协议推进。',
+    'error.productDirectory': 'productDirectory 不能为空。',
     'error.designDirectory': 'designDirectory 不能为空。',
+    'cmd.plan': '规划如何实现，出实现方案与批次',
+    'hint.plan': '留空规划已批准的需求；读产品文档与规格，方案出完等人批',
+    'plan.installed': '已装入实现规划协议：计划写到 {dir}。方案出完等你批，不会自己动手。',
+    'plan.reinstalled': '实现规划协议已在本次会话里：计划目录 {dir}，继续按协议推进。',
+    'error.planDirectory': 'planDirectory 不能为空。',
     'error.noSteer': '当前宿主不支持向会话注入输入（agent.steer 不可用）。',
     'error.noFollowup': '当前宿主不支持向会话投递任务（agent.followup 不可用）。',
     'cmd.queued': '已交给当前会话，范围：{scope}；完成后结果会作为一条消息发回。',
@@ -198,7 +199,7 @@ const MESSAGES = {
     'spec.archived': 'Archived {id}: merged into {files}; the folder moved to {dir}.',
     'spec.archivedAll': 'Archived {n} changes: {ids}.',
     'spec.archiveSkipped': 'Skipped {n} that are not shaped correctly (nothing was touched):\n- {items}',
-    'spec.nothingToArchive': 'Nothing to archive: docs/spec/changes/ holds only archive/ or is empty.',
+    'spec.nothingToArchive': 'Nothing to archive: .sonata/spec/changes/ holds only archive/ or is empty.',
     'mode.ask': 'Read-only: answer and stop. No patch, no next steps, no offer to do the work.',
     'ask.delivery': 'Your reply is delivered verbatim: the verdict first, then path:line evidence, then one line on what you could not check. No restating the question, no headings, no plan.',
     'error.needQuestion': 'What is the question? e.g. /sonata-ask is this function called on the request path?',
@@ -237,11 +238,17 @@ const MESSAGES = {
     'hint.audit': 'Empty = whole project; add sub to run in an isolated agent (recommended)',
     'mode.audit': 'Report the five-state table and its evidence only. Change no files, and mark a capability you did not reach through its real entry point as unverified — never wired.',
     'audit.delivery': 'Your final reply is delivered as the audit result: one capability per row, with its state, its evidence (file:line), which link of the chain is missing, and what you could not verify.',
-    'cmd.product': 'Turn a need into scenarios and a batched plan',
-    'hint.product': 'Empty starts from the project as it is; quick = one page, full = the plan',
-    'product.installed': 'Scenario-driven design protocol installed: write the design documents under {dir}. It stops when the plan is ready and waits for approval — it never starts building by itself.',
-    'product.reinstalled': 'The design protocol is already installed in this session; the documents go under {dir}. Continue under it.',
+    'cmd.product': 'Analyse requirements: who is served, scenarios, priority',
+    'hint.product': 'Empty starts from the project as it is; quick = one page, full = the full analysis',
+    'product.installed': 'Product requirements protocol installed: write the requirement documents under {dir}. It stops when the analysis is ready and waits for approval — it never starts building by itself.',
+    'product.reinstalled': 'The product requirements protocol is already installed in this session; the documents go under {dir}. Continue under it.',
+    'error.productDirectory': 'productDirectory cannot be empty.',
     'error.designDirectory': 'designDirectory cannot be empty.',
+    'cmd.plan': 'Plan how to implement a decided requirement',
+    'hint.plan': 'Empty plans the approved requirement; reads product docs and specs, stops for approval',
+    'plan.installed': 'Implementation plan protocol installed: write the plan under {dir}. It stops when the plan is ready and waits for approval — it never starts building by itself.',
+    'plan.reinstalled': 'The plan protocol is already installed in this session; plan directory {dir}. Continue under it.',
+    'error.planDirectory': 'planDirectory cannot be empty.',
     'error.noSteer': 'This host cannot inject input into the session (agent.steer is unavailable).',
     'error.noFollowup': 'This host cannot queue a task into the session (agent.followup is unavailable).',
     'cmd.queued': 'Handed to this session; scope: {scope}. The result arrives as a message when the run finishes.',
@@ -330,44 +337,9 @@ const MESSAGES = {
   },
 }
 
-/** Narrow any tag to one of the eight supported locales. */
-export function resolveLocale(value) {
-  if (typeof value !== 'string' || !value.trim()) return 'zh'
-  const tag = value.trim().toLowerCase()
-  const hit = SUPPORTED_LOCALES.find((locale) => tag.startsWith(locale))
-  return hit ?? 'en'
-}
-
-/**
- * Read `locale.preference` from the host settings service, if it is there.
- *
- * `describe()` keys its forms by **profile entry id** (`ns: entry.options.id`), not by a
- * plugin-declared namespace — and the shipped composition mounts the locale plugin as
- * `- id: locale` (`dsh-web-app/cordis.patch.yml`). A profile that renames that entry is the one
- * case where this read silently falls back, so the fallback stays visible rather than guessed.
- */
-export function readHostLocale(ctx, fallback) {
-  try {
-    const settings = ctx.get('settings')
-    if (!settings || typeof settings.describe !== 'function') return fallback
-    const forms = settings.describe()
-    if (!Array.isArray(forms)) return fallback
-    const form = forms.find((item) => item && typeof item === 'object' && item.ns === 'locale')
-    const value = form?.value
-    const preference = value && typeof value === 'object' ? value.preference : value
-    return typeof preference === 'string' && preference.trim() ? resolveLocale(preference) : fallback
-  } catch {
-    return fallback
-  }
-}
+const translator = createTranslator({ messages: MESSAGES, fallback: 'en' })
 
 /** Translate one key; unknown keys fall back to English, then to the key itself. */
 export function translate(locale, key) {
-  const table = MESSAGES[locale] ?? MESSAGES.en
-  return table[key] ?? MESSAGES.en[key] ?? key
-}
-
-/** The sentence appended to a task so the child answers in the user's language. */
-export function outputLanguage(locale) {
-  return `Write all user-facing text in ${LANGUAGE_NAMES[locale] ?? LANGUAGE_NAMES.en}.`
+  return translator(locale, key)
 }

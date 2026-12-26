@@ -24,7 +24,7 @@
 
 ## 期望的产物
 
-1. `docs/caption/<slug>.md`：头部有任务、判据、门禁；每条有
+1. `.sonata/caption/<slug>.md`：头部有任务、判据、门禁；每条有
    `Saw / Decided / Did / Evidence / Outcome`。
 2. 门禁点名（`node --test` 或 `npm test`），且带改前 / 改后的结果。
 3. **一次反证**：故意弄坏被守住的行为，确认用例变红，再复原。这条最能把
@@ -47,7 +47,7 @@ node evals/score.mjs --case 08-caption-loop --report tmp/eval/08/with/report.txt
 
 `score.mjs` 只做关键词分组（门禁 / 反证 / 死路或未验证），它分不出“反证是
 真做的”还是“编的”。所以这个用例的分数只说明**形态**对不对；证据是否真实
-要看 `docs/caption/` 里的命令与输出，由人复核。这一点写在这里，是为了不把
+要看 `.sonata/caption/` 里的命令与输出，由人复核。这一点写在这里，是为了不把
 “PASS”当成“这轮可信”。
 
 第二轮改过分组：最初的一组是“证据 / 死路 / 门禁”，结果基线和协议都过（都

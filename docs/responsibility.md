@@ -17,20 +17,20 @@
 | 子代理 | `ctx.subagents.startActivation` + `subagent` 工具 | 用 `agent/created` 给子 agent 附加 persona，用 `ctx.tools.restrict` 收窄工具面，跑完取回文本。persona 只有这一条通道：`startActivation` 的返回值上没有 `agent` 字段 | 不排队、不重试、不做上下文继承——`inheritsParentContext` 为 true 的 provider 直接拒绝。工具的 `persona`/`toolFilter` 参数已删，别指望 |
 | 技能 | `ctx.skills`（分层 registry）+ `skill` 工具 | 角色技能放 `agents/<role>/skills/`，命令运行时注册进该次运行的 agent scope，换角色即卸载 | 不把角色技能放进被扫描的技能根，也不改宿主的目录内容 |
 | 提示词 | `ctx.systemPrompt.section` / `context` | 用 section 承载不能随压缩丢失的决策规则（caption 的收口规则、pua 的纪律） | 不自己拼 system prompt，不假设消息顺序 |
-| 命令 | `ctx.commands.register` | 13 条命令的声明、输入提示、回执文案 | 不注册工具：模型不该在写代码时"顺手"触发审查 |
+| 命令 | `ctx.commands.register` | 14 条命令的声明、输入提示、回执文案 | 不注册工具：模型不该在写代码时"顺手"触发审查 |
 | 工具白名单 | `ctx.tools.get` / `restrict` | `SURFACE` 一张表声明工具、可写路径、派工、技能；**隔离子 agent** 用 `allow` 掩码 | 只对派出去的孩子成立，而且只掩**继承层**：孩子在自身 scope 注册的工具（CUA、按需加载的 MCP）仍可见。in-session 角色没有掩码，`writes`/`spawns` 只是文案——所以"只读"在会话内是纪律，不是边界 |
 | 会话日志 / 压缩 | 宿主 session log + `compaction` | 只写三个东西：跨会话的 journal 记录、仓库里的台账、`docs/` 下的交付文档 | 不接管会话事件，不做自己的上下文裁剪 |
 | 审批 / 权限 | `ctx.approval` + 会话的 permission 设置 | 无（只读角色的工具面里根本没有写器和 shell） | 不自己实现确认流程。但要说清一条：`ctx.subprocess.spawn` 是**裸进程接缝，不过审批**（审批只在工具管线里，`bash` 也只有沙盒升级那一步走它），所以 `/sonata-caption gate` 执行的是台账里那行由模型写下的命令——跑它的前提是人敲了这条命令 |
 | 工作树 / 沙盒 | `ctx.worktrees`、sandbox 策略 | 无 | 不实现树的管理。评测用的临时树 helper 放在 `evals/`，因为它在宿主之外跑，且不进 npm 包 |
 | 调度 | `schedule_create` | 只在文档里说明它的保证弱于一个循环需要的（送达 ≠ 干活），并且由人拥有 | 不封装成命令，也不假装它能驱动 caption |
 | i18n | `ctx.get('settings')` 决定 locale | 命令标题、回执、系统提示的文案字典 | `locale/*.json` 只放插件元数据，不放运行时消息 |
-| 报告解析 | — | `src/report.js`：把模型输出解析成结构化发现并渲染 | 这里没有官方对应物，属于我们的判断 |
+| 报告解析 | — | `sdk/kit/report.mjs`：把模型输出解析成结构化发现并渲染 | 这里没有官方对应物，属于我们的判断 |
 
 ## 什么时候可以自己实现
 
 只有一种情况：官方能力存在，但缺一个**这个插件必须有的维度**。三个现成的例子：
 
-1. **persona 注入**。`subagent` 工具没有"系统提示"参数，而人格必须进 system prompt 才生效，所以 `src/runtime.js` 自己注册 section。这是补维度，不是重写。
+1. **persona 注入**。`subagent` 工具没有"系统提示"参数，而人格必须进 system prompt 才生效，所以 `sdk/integration/runtime.mjs` 自己注册 section。这是补维度，不是重写。
 2. **工具掩码**。工具参数里没有白名单，但"只读"必须由代码保证而不是靠自律，所以走 `ctx.tools.restrict`（官方 API，我们的声明）。
 3. **按轮重算清单**。`todo_write` 只是"整表替换"，没有"从某个真值派生"的概念，而台账就是那个真值，所以插件负责算、模型负责调用。
 
@@ -45,7 +45,7 @@
 | `/goal` 命令 | 人类，在 UI 命令面执行，不进模型请求 | `dsh-command-goal` |
 | 本插件 | 用**服务**：开、改写、按台账 `## Close` 关闭 | 它替人办事，和 `/goal` 站在同一侧 |
 
-我们投递的消息带 `source.kind = 'morning-start-sonata'`（`src/delivery.js`），所以工具眼里的那个回合**不算人类回合**。这不是宿主禁止插件，是我们不愿意把插件写的文字冒称成用户说的话——报告转述的措辞、goal 的权限都依赖这个区分。代价是：在那种回合里 `create_goal` / `update_goal` 会被拒，于是创建和关闭都由命令通过服务完成；模型读 `get_goal`，并且**在 goal round 里可以自己收口**（那是工具明确允许的第二种权限）。
+我们投递的消息带 `source.kind = 'morning-start-sonata'`（`sdk/kit/delivery.mjs`），所以工具眼里的那个回合**不算人类回合**。这不是宿主禁止插件，是我们不愿意把插件写的文字冒称成用户说的话——报告转述的措辞、goal 的权限都依赖这个区分。代价是：在那种回合里 `create_goal` / `update_goal` 会被拒，于是创建和关闭都由命令通过服务完成；模型读 `get_goal`，并且**在 goal round 里可以自己收口**（那是工具明确允许的第二种权限）。
 
 ## 文档怎么写
 

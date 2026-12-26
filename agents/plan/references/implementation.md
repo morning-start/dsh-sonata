@@ -4,10 +4,9 @@ Source: adapted from the local skill `scenario-driven-product-design`
 (`references/model-and-ports.md`), user-authored, no upstream licence; condensed to
 the six actions and the three ownership questions.
 
-The feature tree answers "what to build". This file answers "split into which
-pieces, who owns each, and what moves when a piece is swapped". Use it once the
-feature table exists and you still cannot say which file or table each field lives
-in.
+The requirement analysis answers "what to build". This file answers "how it splits into pieces, who
+owns each piece, and what moves when a piece is swapped" — the implementation planning that belongs
+to `/sonata-plan`.
 
 ## Six judgement actions
 
@@ -20,7 +19,7 @@ in.
 | **Inference to fact** | relying on a host or third party "as documented" | Write the smallest probe that answers several questions at once |
 | **Reverse lookup** | adding any field, contract, case, or port | Where does the value come from? What enforces it? Which feature needs it? Why now? |
 
-The reverse lookup is the one to run on yourself at the end of every design. A field
+The reverse lookup is the one to run on yourself at the end of every plan. A field
 with no upstream port and no consumer is a field that will rot.
 
 ## Model or port: three questions
@@ -56,7 +55,7 @@ events, or that two codes mean the same thing.
 ```
 
 Changing your mind opens a new row that names what it replaces. Editing the old row
-in place destroys the only record of why the current design looks like this.
+in place destroys the only record of why the current plan looks like this.
 
 ## Pitfalls worth naming
 
@@ -67,7 +66,7 @@ in place destroys the only record of why the current design looks like this.
 - A closed set that grows per feature and is never re-read as a whole.
 - A decision remembered in conversation instead of the table, so the next round
   re-decides it differently.
-- A probe that was never run, with the design built on "the docs say so".
+- A probe that was never run, with the plan built on "the docs say so".
 
-Every invariant in a design needs a failure code and one test that fails when it is
+Every invariant in a plan needs a failure code and one test that fails when it is
 violated. An invariant with only wording is a hope.

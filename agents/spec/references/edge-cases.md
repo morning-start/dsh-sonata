@@ -2,7 +2,7 @@
 
 ## 1. The requirement already exists
 
-Read `docs/spec/specs/` first. If a requirement already states the behaviour, the honest answer is
+Read `.sonata/spec/specs/` first. If a requirement already states the behaviour, the honest answer is
 **"no change needed"** — with the file and the requirement name. Write no folder.
 
 The near-miss is more common: the old requirement says 90% of it and the request adds a condition.
@@ -26,20 +26,20 @@ number counts as fast? what must not regress?
 Do not invent a threshold and write `SHALL respond within 200ms`. A made-up number becomes a
 requirement nobody agreed to.
 
-## 4. `docs/spec/` does not exist yet
+## 4. `.sonata/spec/` does not exist yet
 
-A first change legitimately starts the tree. Create `docs/spec/specs/<capability>.md` with the
+A first change legitimately starts the tree. Create `.sonata/spec/specs/<capability>.md` with the
 requirements this change establishes, mark them `ADDED`, and say in your reply that the spec tree
 starts here. Do not invent history that was never written down.
 
 ## 5. The change contradicts an existing one
 
-Two changes in flight can both touch one requirement. Check `docs/spec/changes/` for a delta that
+Two changes in flight can both touch one requirement. Check `.sonata/spec/changes/` for a delta that
 already modifies it. If one does, say which and stop: the person has to decide whether the two merge
 into one change or one waits. Writing both is how a requirement ends up with two truths.
 
 ## 6. Someone else's change is mid-archive
 
-`docs/spec/changes/archive/` means the delta already landed in `specs/`. Do not re-add it; the
+`.sonata/spec/changes/archive/` means the delta already landed in `specs/`. Do not re-add it; the
 requirement is live and a second ADDED is a duplicate. This is the most common way to create a
 spec that says the same thing twice in slightly different words.

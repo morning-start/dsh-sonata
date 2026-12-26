@@ -30,7 +30,7 @@ Request: "这个插件还缺什么？" — one sentence, no repository named, a 
 > - a report that lost its JSON → format broken → raw text is delivered, not dropped
 >
 > **Where to start:** fix 3 (status lies), then 2 (a fix without a gate), then 1
-> (a doc claim — cheapest, and it stops misleading the next reader). One batch each.
+> (a doc claim — cheapest, and it stops misleading the next reader).
 >
 > **Unconfirmed:** whether the eight languages are promised anywhere the user sees;
 > one `grep` in `locale/` would settle it.
@@ -44,7 +44,7 @@ one open question with the action that closes it.
 - no fifteen-page appendix for a question that fits on a page;
 - no scenario cards — five one-line rows are honest at this depth, three cards with
   invented branches would not be;
-- no batch with two unrelated fixes;
+- no implementation batches or file-level changes — those belong to `/sonata-plan`;
 - no "design system" or "plugin architecture" section, because nothing asked for
   one and no trace supported it.
 

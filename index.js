@@ -3,22 +3,19 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { outputLanguage, readHostLocale, resolveLocale, translate } from './src/i18n.js'
-import { sessionKey } from './src/identity.js'
-import { Journal } from './src/journal.js'
-import { parseReport, renderReport } from './src/report.js'
+import { STATE, Journal, cancelAction, loadPersona, reportMessage, sessionKey, statusOf } from './sdk/kit/index.mjs'
 import { collectMergeFacts, renderMergeFacts } from './src/merge.js'
 import { buildSpecText, buildTreeVerifyText, buildVerifyText, specDirectory } from './src/spec.js'
 import { archiveAll, archiveChange, checkChange } from './src/spec-check.js'
 import { describeSurface } from './src/surface.js'
 import { buildPua, flavorList, resolveFlavor } from './src/pua.js'
 import { buildDesignText, resolveDesignInput } from './src/product.js'
+import { buildPlanText } from './src/plan.js'
+import { resolveArtifactDirectory } from './src/paths.js'
 import { ensureCaptionSync } from './src/caption-sync.js'
 import { listLedgers, parseLedger, resolveLedger, runPhase, splitCaptionInput } from './src/caption.js'
 import { appendGateRun, gateCommandOf, parseGateRuns, runGate, summarizeGate } from './src/gate.js'
-import { failureMessage, reportMessage, userMessage } from './src/delivery.js'
-import { runIsolatedAgent } from './src/runtime.js'
-import { SessionCommand } from './src/command.js'
-import { STATE, cancelAction, statusOf } from './src/lifecycle.js'
+import { connectCommandPack, createDshHost, defineCommand, defineCommandPack } from './sdk/integration/index.mjs'
 
 export const name = 'morning-start-sonata'
 export const inject = ['commands', 'subagents', 'systemPrompt', 'tools']
@@ -26,12 +23,8 @@ export const inject = ['commands', 'subagents', 'systemPrompt', 'tools']
 const ROOT = dirname(fileURLToPath(import.meta.url))
 
 /** The persona lives next to its reference files; the reader may open them on demand. */
-function loadPersona(role) {
-  const directory = join(ROOT, 'agents', role)
-  return {
-    directory,
-    text: readFileSync(join(directory, 'AGENT.md'), 'utf8'),
-  }
+function loadRole(role) {
+  return loadPersona(join(ROOT, 'agents', role))
 }
 
 /**
@@ -59,6 +52,12 @@ export function apply(ctx, config = {}) {
   }
   if (config.ledgerDirectory !== undefined && !String(config.ledgerDirectory).trim()) {
     throw new Error(translate(fallbackLocale, 'error.ledgerDirectory'))
+  }
+  if (config.planDirectory !== undefined && !String(config.planDirectory).trim()) {
+    throw new Error(translate(fallbackLocale, 'error.planDirectory'))
+  }
+  if (config.productDirectory !== undefined && !String(config.productDirectory).trim()) {
+    throw new Error(translate(fallbackLocale, 'error.productDirectory'))
   }
   if (config.designDirectory !== undefined && !String(config.designDirectory).trim()) {
     throw new Error(translate(fallbackLocale, 'error.designDirectory'))
@@ -92,17 +91,18 @@ export function apply(ctx, config = {}) {
     return agent?.session?.header?.cwd
   }
   const personas = {
-    simplify: loadPersona('simplify'),
-    review: loadPersona('review'),
-    scrub: loadPersona('scrub'),
-    caption: loadPersona('caption'),
-    audit: loadPersona('audit'),
-    merge: loadPersona('merge'),
-    ask: loadPersona('ask'),
-    spec: loadPersona('spec'),
-    product: loadPersona('product'),
-    pua: loadPersona('pua'),
-    correct: loadPersona('correct'),
+    simplify: loadRole('simplify'),
+    review: loadRole('review'),
+    scrub: loadRole('scrub'),
+    caption: loadRole('caption'),
+    audit: loadRole('audit'),
+    merge: loadRole('merge'),
+    ask: loadRole('ask'),
+    spec: loadRole('spec'),
+    product: loadRole('product'),
+    plan: loadRole('plan'),
+    pua: loadRole('pua'),
+    correct: loadRole('correct'),
   }
 
   // Every persona carries its declared surface. `SURFACE` masks a spawned child; this block is what
@@ -148,23 +148,16 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  /** Where the caption ledger lives: relative to the project, or an absolute override. */
-  const ledgerDirectory = (cwd) => {
-    if (config.ledgerDirectory) {
-      return isAbsolute(config.ledgerDirectory) ? config.ledgerDirectory : join(cwd ?? ROOT, config.ledgerDirectory)
-    }
-    return cwd ? join(cwd, 'docs', 'caption') : join(ROOT, 'docs', 'caption')
-  }
-
-  /** Where the design documents live; same rule as the caption ledger. */
-  const designDirectory = (cwd) => {
-    if (config.designDirectory) {
-      return isAbsolute(config.designDirectory)
-        ? config.designDirectory
-        : join(cwd ?? ROOT, config.designDirectory)
-    }
-    return cwd ? join(cwd, 'docs', 'design') : join(ROOT, 'docs', 'design')
-  }
+  /**
+   * Every artifact folder lives under `<project>/.sonata/`, one subfolder per kind:
+   * `product/`, `plan/`, `spec/`, `caption/`. The config keys keep their old
+   * names (`designDirectory` is the product directory) and still override one
+   * folder: absolute as is, relative against the project.
+   */
+  const ledgerDirectory = (cwd) => resolveArtifactDirectory(cwd ?? ROOT, config.ledgerDirectory, 'caption')
+  const productOverride = config.productDirectory ?? config.designDirectory
+  const productDirectory = (cwd) => resolveArtifactDirectory(cwd ?? ROOT, productOverride, 'product')
+  const planDirectory = (cwd) => resolveArtifactDirectory(cwd ?? ROOT, config.planDirectory, 'plan')
 
   /**
    * One ledger as a service state line: the phase the artifact proves, the plan graph, what is
@@ -276,70 +269,50 @@ export function apply(ctx, config = {}) {
   }
 
   /** Everything a command needs from the plugin, in one place. */
-  const host = {
-    ctx,
+  const host = createDshHost(ctx, {
     journal,
     running,
+    locale: config.locale,
+    translate: (locale, key) => translate(locale, key),
+    localeNow,
+    cwdOf,
     runTimeoutMs: minutesToMs(config.runTimeoutMinutes, 30, 'error.runTimeout'),
     planMaxAgeMs: minutesToMs(config.planMaxAgeMinutes, 60, 'error.planMaxAge'),
-    /**
-     * The caption loop's round sync: each time the plan changes, the session gets the todo list the
-     * ledger now implies. Registered once per agent, on that agent's own context, so it dies with
-     * the session instead of following the plugin around.
-     */
-    captionSync(agent) {
-      try {
-        const directory = ledgerDirectory(cwdOf(agent))
-        const locale = localeNow()
-        return ensureCaptionSync(agent, {
-          directory,
-          goals: typeof ctx.get === 'function' ? ctx.get('goals') : undefined,
-          t: (key) => translate(locale, key),
-        })
-      } catch {
-        return { installed: false }
-      }
-    },
-    /**
-     * `ctx.goals` opened rather than required.
-     *
-     * Two layers, and only the second is open to us: the *service* lets any caller create, edit and
-     * complete a goal ("users and agents can create…" — `@deepseek-ai/dsh-goal`), while the *tool*
-     * narrows mutations to a direct-human turn or the exact goal round (`@deepseek-ai/dsh-tool-goal`,
-     * `authority.ts`). Our delivered messages carry this plugin's own source kind on purpose, so they
-     * are not human turns — which is why the command plays the role the human-facing `/goal` command
-     * plays, and calls the service directly. Declaring `goals` in `inject` would make an older host
-     * that lacks it refuse to load the plugin, so it is read optionally.
-     */
-    goals: typeof ctx.get === 'function' ? ctx.get('goals') : undefined,
-    /**
-     * `ctx.subprocess` runs the gate. Read optionally like `goals`: a host without it still
-     * loads the plugin, and `/sonata-caption gate` then says it cannot run rather than pretending.
-     */
-    subprocess: typeof ctx.get === 'function' ? ctx.get('subprocess') : undefined,
     goalRounds: config.goalRounds === undefined ? 8 : Number(config.goalRounds),
-    enableTeam,
-    localeNow,
-    ledgerDirectory,
-    cwdOf,
-    designDirectory,
-    /** One table decides what a role can touch: it masks the child, fills the prompt block and names the skills. */
-    surfaceOf: (name) => SURFACE[name],
-    translate: (locale, key) => translate(locale, key),
-    deliver(agent, message) {
-      try {
-        agent.followup(message)
-      } catch {
-        /* session disposed or unavailable */
-      }
+    extra: {
+      /**
+       * The caption loop's round sync: each time the plan changes, the session gets the todo list the
+       * ledger now implies. Registered once per agent, on that agent's own context, so it dies with
+       * the session instead of following the plugin around.
+       */
+      captionSync(agent) {
+        try {
+          const directory = ledgerDirectory(cwdOf(agent))
+          const locale = localeNow()
+          return ensureCaptionSync(agent, {
+            directory,
+            goals: typeof ctx.get === 'function' ? ctx.get('goals') : undefined,
+            t: (key) => translate(locale, key),
+          })
+        } catch {
+          return { installed: false }
+        }
+      },
+      enableTeam,
+      ledgerDirectory,
+      productDirectory,
+      planDirectory,
+      /** Back-compat alias: the product directory used to be called the design directory. */
+      designDirectory: productDirectory,
+      /** One table decides what a role can touch: it masks the child, fills the prompt block and names the skills. */
+      surfaceOf: (name) => SURFACE[name],
     },
-    runIsolatedAgent: (agent, options) => runIsolatedAgent(ctx, agent, options),
-    parseReport,
-    renderReport,
-  }
+  })
 
-  const commands = [
-    new SessionCommand({
+  const pack = defineCommandPack({
+    id: name,
+    commands: [
+      defineCommand({
       name: 'sonata-correct',
       command: 'correct',
       kind: 'inject',
@@ -352,11 +325,11 @@ export function apply(ctx, config = {}) {
         '',
         'Task: ' + (String(rawInput ?? '').trim() || 'find the mistake class this repo keeps repeating and make it impossible'),
         '',
-        'Read `docs/caption/`, `evals/results/` and the git log for at least two quotable occurrences of the same wrong thing. One occurrence is a review finding — say so and stop.',
+        'Read `.sonata/caption/`, `evals/results/` and the git log for at least two quotable occurrences of the same wrong thing. One occurrence is a review finding — say so and stop.',
         '',
         'Fix at the highest level that works (structure > types > lint > test > docs > reminder) and prove it by breaking it once.',
         '',
-        'Write the rule table to `docs/correct/rules.md`; output Classes found / Fixed / Left open / Rule table as the persona says.',
+        'Write the rule table to `.sonata/correct/rules.md`; output Classes found / Fixed / Left open / Rule table as the persona says.',
         '',
         'Reference directory: ' + personas.correct.directory,
         '',
@@ -365,8 +338,8 @@ export function apply(ctx, config = {}) {
         outputLanguage(locale),
       ].join('\n'),
       receipt: () => '已装入「纠错」协议：找重复的错，把它变成结构。',
-    }, host),
-    new SessionCommand({
+      }),
+      defineCommand({
       name: 'sonata-simplify',
       command: 'simplify',
       descriptionKey: 'cmd.simplify',
@@ -377,8 +350,8 @@ export function apply(ctx, config = {}) {
       followsPlan: true,
       structured: false,
       dryRunText: 'Produce the plan only. Change no files.',
-    }, host),
-    new SessionCommand({
+      }),
+      defineCommand({
       name: 'sonata-scrub',
       command: 'scrub',
       descriptionKey: 'cmd.scrub',
@@ -389,8 +362,8 @@ export function apply(ctx, config = {}) {
       followsPlan: true,
       structured: true,
       dryRunText: 'Report only. Change no files, and never reproduce a secret in the report.',
-    }, host),
-    new SessionCommand({
+      }),
+      defineCommand({
       name: 'sonata-review',
       command: 'review',
       descriptionKey: 'cmd.review',
@@ -401,8 +374,8 @@ export function apply(ctx, config = {}) {
       defaultScope: 'branch',
       structured: true,
       dryRunText: 'Report only. Change no files.',
-    }, host),
-    new SessionCommand({
+      }),
+      defineCommand({
       name: 'sonata-audit',
       command: 'audit',
       descriptionKey: 'cmd.audit',
@@ -416,8 +389,8 @@ export function apply(ctx, config = {}) {
       structured: true,
       dryRunKey: 'mode.audit',
       deliveryKey: 'audit.delivery',
-    }, host),
-    new SessionCommand({
+      }),
+      defineCommand({
       name: 'sonata-merge',
       command: 'merge',
       descriptionKey: 'cmd.merge',
@@ -445,8 +418,8 @@ export function apply(ctx, config = {}) {
           ].join('\n')
         }
       },
-    }, host),
-    new SessionCommand({
+      }),
+      defineCommand({
       name: 'sonata-ask',
       command: 'ask',
       kind: 'task',
@@ -466,8 +439,8 @@ export function apply(ctx, config = {}) {
       // tool set keeps. A question that needs a shell is a question for the main lane.
       allow: ['read', 'grep', 'glob'],
       validate: (rawInput, t) => (String(rawInput ?? '').trim() ? undefined : t('error.needQuestion')),
-    }, host),
-    new SessionCommand({
+      }),
+      defineCommand({
       name: 'sonata-spec',
       command: 'spec',
       kind: 'inject',
@@ -558,8 +531,8 @@ export function apply(ctx, config = {}) {
         if (word === 'archive' && !id && /^archive\s*$/.test(String(rawInput ?? '').trim())) return undefined
         return undefined
       },
-    }, host),
-    new SessionCommand({
+      }),
+      defineCommand({
       name: 'sonata-caption',
       command: 'caption',
       kind: 'inject',
@@ -591,7 +564,7 @@ export function apply(ctx, config = {}) {
         '  command closes the goal on, so a criterion you cannot prove belongs in the ledger as',
         '  unverified — not behind a close that says otherwise.',
         '',
-        'The ledger under `docs/caption/` is authoritative: read it before each step, tick an item',
+        'The ledger under `.sonata/caption/` is authoritative: read it before each step, tick an item',
         'only with the entry that proves it, and keep `todo_write` mirroring it.',
       ].join('\n'),
       // The objective is the person's own task line. The command already carries the human
@@ -599,7 +572,7 @@ export function apply(ctx, config = {}) {
       goalObjective: ({ rawInput }) => {
         const task = String(rawInput ?? '').trim()
         if (!task) return null
-        return `${task}\n\nWork through the caption loop: the plan, the criteria and every proof go in the ledger under docs/caption/.`
+        return `${task}\n\nWork through the caption loop: the plan, the criteria and every proof go in the ledger under .sonata/caption/.`
       },
       // A project accumulates ledgers, and "continue the current task" stops
       // meaning anything once there are five of them. `list` and `resume <name>`
@@ -678,8 +651,8 @@ export function apply(ctx, config = {}) {
         }
         return t(installed ? 'caption.reinstalled' : 'caption.installed').replace('{dir}', directory)
       },
-    }, host),
-    new SessionCommand({
+      }),
+      defineCommand({
       name: 'sonata-product',
       command: 'product',
       kind: 'inject',
@@ -693,7 +666,7 @@ export function apply(ctx, config = {}) {
           tier,
           task,
           cwd,
-          directory: host.designDirectory(cwd),
+          directory: host.productDirectory(cwd),
           personaDirectory: personas.product.directory,
           persona: personas.product.text,
           installed,
@@ -701,9 +674,33 @@ export function apply(ctx, config = {}) {
         })
       },
       receipt: (rawInput, t, installed, agent) => t(installed ? 'product.reinstalled' : 'product.installed')
-        .replace('{dir}', designDirectory(cwdOf(agent))),
-    }, host),
-    new SessionCommand({
+        .replace('{dir}', productDirectory(cwdOf(agent))),
+      }),
+      defineCommand({
+      name: 'sonata-plan',
+      command: 'plan',
+      kind: 'inject',
+      descriptionKey: 'cmd.plan',
+      hintKey: 'hint.plan',
+      persona: personas.plan,
+      buildText: ({ rawInput, agent, locale, host, installed }) => {
+        const cwd = cwdOf(agent)
+        return buildPlanText({
+          task: String(rawInput ?? '').trim(),
+          cwd,
+          directory: host.planDirectory(cwd),
+          productDirectory: host.productDirectory(cwd),
+          specDirectory: specDirectory(cwd),
+          personaDirectory: personas.plan.directory,
+          persona: personas.plan.text,
+          installed,
+          language: outputLanguage(locale),
+        })
+      },
+      receipt: (rawInput, t, installed, agent) => t(installed ? 'plan.reinstalled' : 'plan.installed')
+        .replace('{dir}', planDirectory(cwdOf(agent))),
+      }),
+      defineCommand({
       name: 'sonata-pua',
       kind: 'inject',
       descriptionKey: 'cmd.pua',
@@ -714,8 +711,8 @@ export function apply(ctx, config = {}) {
         : null),
       buildText: ({ rawInput, locale }) => buildPua(resolveFlavor(rawInput), personas.pua.text, outputLanguage(locale)),
       receipt: (rawInput, t) => t('pua.installed').replace('{flavor}', resolveFlavor(rawInput).label),
-    }, host),
-    new SessionCommand({
+      }),
+      defineCommand({
       name: 'sonata-status',
       kind: 'local',
       descriptionKey: 'cmd.status',
@@ -757,8 +754,8 @@ export function apply(ctx, config = {}) {
         }
         return { kind: 'success', text: `${t('status.last')}${run}\n\n${record.result ?? ''}${ledgers}` }
       },
-    }, host),
-    new SessionCommand({
+      }),
+      defineCommand({
       name: 'sonata-cancel',
       kind: 'local',
       descriptionKey: 'cmd.cancel',
@@ -791,10 +788,11 @@ export function apply(ctx, config = {}) {
         if (action === 'stale') return { kind: 'success', text: t('cancel.stale') }
         return { kind: 'success', text: t('cancel.none') }
       },
-    }, host),
-  ]
+      }),
+    ],
+  })
 
-  for (const command of commands) command.register(ctx)
+  connectCommandPack(ctx, pack, { host })
 }
 
 /**
@@ -817,11 +815,12 @@ export const SURFACE = {
   'sonata-audit': { tools: ['read', 'grep', 'glob'], writes: [], spawns: false, skills: ['runtime-probe'] },
   'sonata-merge': { tools: ['read', 'grep', 'glob', 'bash'], writes: [], spawns: false, skills: [] },
   'sonata-ask': { tools: ['read', 'grep', 'glob'], writes: [], spawns: false, skills: [] },
-  'sonata-spec': { tools: ['read', 'grep', 'glob', 'write'], writes: ['docs/spec/**'], spawns: false, skills: [] },
-  'sonata-product': { tools: ['read', 'grep', 'glob', 'write'], writes: ['docs/design/**'], spawns: false, skills: [] },
+  'sonata-spec': { tools: ['read', 'grep', 'glob', 'write'], writes: ['.sonata/spec/**'], spawns: false, skills: [] },
+  'sonata-product': { tools: ['read', 'grep', 'glob', 'write'], writes: ['.sonata/product/**'], spawns: false, skills: [] },
+  'sonata-plan': { tools: ['read', 'grep', 'glob', 'write'], writes: ['.sonata/plan/**'], spawns: false, skills: [] },
   'sonata-caption': { tools: ['read', 'grep', 'glob', 'bash', 'write', 'subagent', 'wait_agent', 'todo_write'], writes: ['<cwd>/**'], spawns: true, skills: [] },
   'sonata-pua': { tools: [], writes: [], spawns: false, skills: [] },
-  'sonata-correct': { tools: ['read', 'grep', 'glob', 'bash', 'write'], writes: ['<cwd>/**', 'docs/correct/**'], spawns: false, skills: ['regression-proof'] },
+  'sonata-correct': { tools: ['read', 'grep', 'glob', 'bash', 'write'], writes: ['<cwd>/**', '.sonata/correct/**'], spawns: false, skills: ['regression-proof'] },
   'sonata-status': { tools: [], writes: [], spawns: false, skills: [] },
   'sonata-cancel': { tools: [], writes: [], spawns: false, skills: [] },
 }

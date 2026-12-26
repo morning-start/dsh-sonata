@@ -1,7 +1,8 @@
 # Batches, the gate, and the two tables that keep a plan alive
 
 Source: adapted from the local skill `scenario-driven-product-design`
-(`references/plan-and-batches.md`), user-authored, no upstream licence.
+(`references/plan-and-batches.md`), user-authored, no upstream licence; retargeted at the
+implementation plan under `.sonata/plan/`.
 
 ## Batch 0 is a gate, not a feature
 
@@ -18,10 +19,6 @@ framework:
 | Allowlist | Splits `keep` (test and diagnostic facilities that are legitimately uncalled) from `todo` (real debt) |
 | Ratchet | `maxTodo` may only fall; each cleanup lowers it, so the number is a budget, not a report |
 | Cross-check | Every name cited from a closed set (event types, error codes, contract ids) exists in the one catalogue |
-
-The cross-check earns its place: document rot happens when a later specification
-leaves an earlier table behind. A name that is used but not registered fails the
-gate before it fails a user.
 
 A gate does not have to be a scanner. In a project with no test setup, a smoke
 script plus a wiring checklist plus a known-gap ratchet is usually cheaper than
@@ -58,9 +55,9 @@ Rules that are not stylistic:
 | bulk import | permission matrix denies it to every current role | when an admin role exists |
 ```
 
-This table's job is to stop the same decision being reopened every round. Three
-rows minimum; a plan with none has not said no to anything and will absorb every
-"while we are here".
+The product documents own the no-go decisions. A plan may add an implementation
+no-go row when a batch cannot be built safely; three rows minimum applies to the
+product document, not to a plan that has nothing to exclude.
 
 ## The progress table
 
@@ -75,7 +72,8 @@ rows minimum; a plan with none has not said no to anything and will absorb every
 
 Four states only: not started, partial, done, reverted. Read the starting point from
 this table, never from memory. A "done" row with no commit is not done — that is the
-whole point of the column.
+whole point of the column. A fresh plan starts with every row not started; the
+caption run updates the states from its own ledger.
 
 ## Ordering the batches
 
@@ -96,11 +94,11 @@ asks why batch 3 comes before batch 4.
 The last line of this role's reply is fixed ("the plan is ready, approve it or change it"), so the
 routing decision is the sentence **after** approval. Exactly one of these, never two:
 
-- one approved line, and it needs a written requirement before anyone writes code → `/sonata-spec`
-- an approved batch executed as it stands → `/sonata-caption`, with the batch table as its task
+- an approved plan executed as it stands → `/sonata-caption`, with the plan path as its task
+- a batch that needs a written requirement before anyone writes code → `/sonata-spec`
 - a batch you cannot write because nobody knows what exists today → `/sonata-audit` first; the
   five-state table is an input this run is supposed to cite, not invent
 
-A batch that goes to caption and a line that goes to spec in the same reply is the model asking the
-person to choose, which is a question it can ask directly. And a batch with no evidence behind its
-first row is not ready for either: go back to the fact maps.
+A plan that goes to caption and a line that goes to spec in the same reply is the model asking the
+person to choose, which is a question it can ask directly. And a plan with no evidence behind its
+first row is not ready for either: go back to the requirement documents.

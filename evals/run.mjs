@@ -32,8 +32,21 @@ import { describeSurface } from '../src/surface.js'
 import { mountRoleSkills, parseFrontmatter, roleSkills } from '../src/skills.js'
 import { create, listManaged, remove, replayWorkingTree } from './worktree.js'
 import { archiveAll, archiveChange, checkChange } from '../src/spec-check.js'
+import { specDirectory } from '../src/spec.js'
 import { apply, name as pluginName } from '../index.js'
 import { Journal } from '../src/journal.js'
+import {
+  CONTRACT_VERSION,
+  createCommandFlow,
+  createTranslator,
+  defineCommand,
+  defineCommandPack,
+  loadPersona,
+  validateCommandPack,
+  validateCommandSpec,
+} from '@morning-start/dsh-sonata/kit'
+import { connectCommandPack } from '@morning-start/dsh-sonata/integration'
+import { checkCommandPack, createFakeAgent, createMemoryJournal } from '@morning-start/dsh-sonata/testing'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const verbose = process.argv.includes('--verbose')
@@ -301,7 +314,15 @@ const ROLES = {
     'Enumerate scenarios',
     'The scenario card',
     'Rank by evidence',
+    'Reference files',
+  ],
+  plan: [
+    'When not to use',
+    'What you read first',
+    'The plan document',
     'Batches and gates',
+    'Models and ports',
+    'Output contract',
     'Reference files',
   ],
   pua: ['Three red lines', 'Pressure escalation', 'The five steps', 'Reference files'],
@@ -588,9 +609,9 @@ test('locale: the menu labels stay short enough to scan', () => {
     en: { cmd: 60, hint: 90 },
   }
   const keys = [
-    'cmd.review', 'cmd.simplify', 'cmd.scrub', 'cmd.audit', 'cmd.caption', 'cmd.product',
+    'cmd.review', 'cmd.simplify', 'cmd.scrub', 'cmd.audit', 'cmd.caption', 'cmd.product', 'cmd.plan',
     'cmd.merge', 'cmd.ask', 'cmd.pua', 'cmd.status', 'cmd.cancel',
-    'hint.review', 'hint.scope', 'hint.scrub', 'hint.audit', 'hint.caption', 'hint.product',
+    'hint.review', 'hint.scope', 'hint.scrub', 'hint.audit', 'hint.caption', 'hint.product', 'hint.plan',
     'hint.merge', 'hint.ask', 'hint.pua',
   ]
   for (const locale of ['zh', 'en']) {
@@ -619,7 +640,7 @@ const cases = readdirSync(caseRoot).filter((name) => statSync(join(caseRoot, nam
 
 test('there is at least one case per mode', () => {
   const modes = cases.map((name) => JSON.parse(read(`evals/cases/${name}/expected.json`)).mode)
-  for (const mode of ['review', 'simplify', 'scrub', 'caption', 'audit', 'product', 'merge', 'ask', 'spec', 'correct']) {
+  for (const mode of ['review', 'simplify', 'scrub', 'caption', 'audit', 'product', 'plan', 'merge', 'ask', 'spec', 'correct']) {
     assert(modes.includes(mode), `no case with mode "${mode}"`)
   }
 })
@@ -643,8 +664,8 @@ for (const name of cases) {
     assert(existsSync(join(dir, 'README.md')), 'README.md explains the case')
     assert(existsSync(join(dir, 'before')), 'before/ tree')
     const expected = JSON.parse(readFileSync(join(dir, 'expected.json'), 'utf8'))
-    assert(['review', 'simplify', 'scrub', 'caption', 'audit', 'product', 'pua', 'merge', 'ask', 'spec', 'correct'].includes(expected.mode), 'mode')
-    if (['simplify', 'caption', 'audit', 'product', 'pua', 'merge', 'ask', 'spec', 'correct'].includes(expected.mode)) {
+    assert(['review', 'simplify', 'scrub', 'caption', 'audit', 'product', 'plan', 'pua', 'merge', 'ask', 'spec', 'correct'].includes(expected.mode), 'mode')
+    if (['simplify', 'caption', 'audit', 'product', 'plan', 'pua', 'merge', 'ask', 'spec', 'correct'].includes(expected.mode)) {
       assert(Array.isArray(expected.requireGroups) && expected.requireGroups.length, 'requireGroups')
     } else {
       assert(Array.isArray(expected.findings), 'findings array')
@@ -683,7 +704,7 @@ test('apply() registers every command against a stub host', () => {
   const names = registered.map((definition) => definition.name).sort()
   assertEqual(
     names.join(','),
-    'sonata-ask,sonata-audit,sonata-cancel,sonata-caption,sonata-correct,sonata-merge,sonata-product,sonata-pua,sonata-review,sonata-scrub,sonata-simplify,sonata-spec,sonata-status',
+    'sonata-ask,sonata-audit,sonata-cancel,sonata-caption,sonata-correct,sonata-merge,sonata-plan,sonata-product,sonata-pua,sonata-review,sonata-scrub,sonata-simplify,sonata-spec,sonata-status',
     'registered commands',
   )
   for (const definition of registered) {
@@ -758,7 +779,7 @@ await testAsync('delivery: the report arrives as a user message the model must r
 test('every command goes through the one session shell', () => {
   const index = read('index.js')
   assert(!index.includes('ctx.commands.register'), 'index.js must not register commands directly')
-  const shell = read('src/command.js')
+  const shell = read('sdk/integration/session-command.mjs')
   assert(shell.includes('export class SessionCommand'), 'the shell is one class')
   assert(shell.includes('ctx.commands.register'), 'the shell owns registration')
   for (const kind of ["'inject'", "'local'", 'startInline', 'startIsolated']) {
@@ -1668,7 +1689,7 @@ test('inject: a section failure is reported, not swallowed with the receipt', ()
   // Removing the throw is not enough: a `catch` that hides it would let the receipt claim
   // "both decision rules are in the system prompt" while nothing was registered. The carrier
   // sentence has to come from a confirmed registration.
-  const shell = read('src/command.js')
+  const shell = read('sdk/integration/session-command.mjs')
   assert(shell.includes('return false\n    }\n  }\n\n  /** Scope-based task'),
     'installSystemNote returns false when the registration was refused')
   assert(shell.includes("const carrier = noteInstalled ?"), 'the receipt follows what was confirmed')
@@ -1748,8 +1769,8 @@ test('each persona is injected with its declared surface', () => {
   const readOnly = describeSurface({ tools: ['read', 'grep', 'glob'], writes: [], spawns: false, skills: [] })
   assert(readOnly.includes('Paths you may write: nothing'), 'a read-only role says so in words')
   assert(readOnly.includes('Dispatch subagents: no'), 'and says it cannot fan out')
-  const builder = describeSurface({ tools: ['read', 'write'], writes: ['docs/spec/**'], spawns: true, skills: ['ui-design'] })
-  assert(builder.includes('docs/spec/**'), 'the write prefixes are named')
+  const builder = describeSurface({ tools: ['read', 'write'], writes: ['.sonata/spec/**'], spawns: true, skills: ['ui-design'] })
+  assert(builder.includes('.sonata/spec/**'), 'the write prefixes are named')
   assert(builder.includes('at most 3 children per wave'), 'the dispatch cap is stated')
   assert(builder.includes('ui-design'), 'its skills are named')
   assert(read('index.js').includes('describeSurface(surface)'), 'index.js composes the block into every persona')
@@ -1759,7 +1780,7 @@ test('every command declares a surface, and read-only means empty writes', () =>
   // declarative today, so this test is the only thing keeping it honest.
   assert(SURFACE && typeof SURFACE === 'object', 'index.js exports the surface table')
   const names = Object.keys(SURFACE)
-  assertEqual(names.length, 13, `twelve commands: ${names.join(', ')}`)
+  assertEqual(names.length, 14, `fourteen commands: ${names.join(', ')}`)
   for (const name of names) {
     const entry = SURFACE[name]
     assert(Array.isArray(entry.tools), `${name} declares tools`)
@@ -1773,8 +1794,9 @@ test('every command declares a surface, and read-only means empty writes', () =>
     assert(!SURFACE[name].tools.includes('subagent'), `${name} cannot fan out`)
   }
   assertEqual(SURFACE['sonata-caption'].spawns, true, 'caption is the one role that dispatches')
-  assertEqual(SURFACE['sonata-spec'].writes.join(','), 'docs/spec/**', 'spec writes under docs/spec')
-  assertEqual(SURFACE['sonata-product'].writes.join(','), 'docs/design/**', 'product writes under docs/design')
+  assertEqual(SURFACE['sonata-spec'].writes.join(','), '.sonata/spec/**', 'spec writes under .sonata/spec')
+  assertEqual(SURFACE['sonata-product'].writes.join(','), '.sonata/product/**', 'product writes under .sonata/product')
+  assertEqual(SURFACE['sonata-plan'].writes.join(','), '.sonata/plan/**', 'plan writes under .sonata/plan')
 })
 test('a role skill exists on disk, and nowhere the host scans for skills', () => {
   const declared = Object.entries(SURFACE).filter(([, surface]) => surface.skills.length)
@@ -1834,10 +1856,10 @@ test('the skill table is mounted when a command runs, never at load time', () =>
   const index = read('index.js')
   assert(!index.includes('.skills.register'), 'apply() registers no skill')
   assert(index.includes('surfaceOf:'), 'one table answers what a role may touch')
-  for (const file of ['src/command.js', 'src/runtime.js']) {
+  for (const file of ['sdk/integration/session-command.mjs', 'sdk/integration/runtime.mjs']) {
     assert(read(file).includes('mountRoleSkills'), `${file} mounts the role's skills on the run that needs them`)
   }
-  assert(read('src/command.js').includes('MOUNTS'), 'one mount per agent, so a role change unmounts the last one')
+  assert(read('sdk/integration/session-command.mjs').includes('MOUNTS'), 'one mount per agent, so a role change unmounts the last one')
 })
 test('every persona hands off, and only to commands that exist', () => {
   const commands = new Set(Object.keys(SURFACE))
@@ -2133,9 +2155,9 @@ await testAsync('caption: list names the ledgers without steering, resume inject
   const fake = join(ROOT, 'tmp', 'caption-ledgers')
   rmSync(store, { recursive: true, force: true })
   rmSync(fake, { recursive: true, force: true })
-  mkdirSync(join(fake, 'docs', 'caption'), { recursive: true })
+  mkdirSync(join(fake, '.sonata', 'caption'), { recursive: true })
   writeFileSync(
-    join(fake, 'docs', 'caption', '2026-11-sum.md'),
+    join(fake, '.sonata', 'caption', '2026-11-sum.md'),
     '# Caption: sum empty\n\n- Gate: `node --test`\n\n## Plan\n- [x] 1. One\n- [ ] 2. Two — gate: b | owner: agent-a\n\n## 1. One\n- Outcome: done\n',
   )
 
@@ -2154,7 +2176,7 @@ await testAsync('caption: list names the ledgers without steering, resume inject
   assertEqual(resumed.kind, 'success', 'resume kind')
   assertEqual(steered.length, 1, 'resume steers once')
   const text = steered[0].content[0].text
-  assert(text.includes(join(fake, 'docs', 'caption', '2026-11-sum.md')), 'the absolute ledger path travels')
+  assert(text.includes(join(fake, '.sonata', 'caption', '2026-11-sum.md')), 'the absolute ledger path travels')
   assert(resumed.text.includes('2026-11-sum.md'), 'and the receipt names it')
   assertUserMessage(steered[0], 'resume steer')
 
@@ -2271,7 +2293,7 @@ test('review: an in-session run writes Markdown, not the envelope', () => {
   assert(text.includes('When the brief says in-session'), 'the persona acknowledges the in-session run')
   assert(text.includes('Do not send both'), 'and forbids sending both formats')
   assert(
-    read('src/command.js').includes('write the report for a human in Markdown'),
+    read('sdk/kit/flow.mjs').includes('write the report for a human in Markdown'),
     'the shell still asks for Markdown on an inline structured run',
   )
   assert(read('agents/scrub/AGENT.md').includes('Markdown table instead'), 'scrub says the same for its dry-run')
@@ -2302,13 +2324,96 @@ test('product: the protocol refuses the wrong task and hands execution away', ()
   const text = read('agents/product/AGENT.md')
   for (const marker of [
     'When not to use',
-    'Never treat an approved-looking plan of your own as permission to start',
-    'the plan is ready, approve it or change it',
-    'Batch 0 is always a gate',
+    'Never treat an approved-looking analysis of your own as permission to start',
+    'the requirements are ready, approve them or change them',
+    'does not plan the implementation',
     '**unconfirmed**',
   ]) {
-    assert(text.includes(marker), `the design protocol is missing: ${marker}`)
+    assert(text.includes(marker), `the product protocol is missing: ${marker}`)
   }
+  assert(!text.includes('Batch 0 is always a gate'), 'product no longer plans implementation batches')
+})
+
+test('product analyses requirements and plan plans the implementation', () => {
+  const product = read('agents/product/AGENT.md')
+  const plan = read('agents/plan/AGENT.md')
+  assert(product.includes('/sonata-plan'), 'product hands implementation planning to /sonata-plan')
+  assert(plan.includes('/sonata-product'), 'plan hands requirement decisions back to /sonata-product')
+  assert(plan.includes('the plan is ready, approve it or change it'), 'plan ends at its own approval line')
+  assert(plan.includes('Batches and gates'), 'plan owns the batch/gate protocol')
+  assert(plan.includes('Never invent a requirement'), 'plan does not invent requirements')
+  assert(!plan.includes('Role table'), 'plan does not redo the product role analysis')
+})
+
+function planDefinition(config = {}) {
+  const registered = []
+  apply({
+    effect: () => () => {},
+    get: () => undefined,
+    on: () => () => {},
+    commands: { register: (definition) => registered.push(definition) },
+  }, config)
+  return registered.find((definition) => definition.name === 'sonata-plan')
+}
+
+await testAsync('plan: the plan directory is named and configurable', async () => {
+  const definition = planDefinition()
+  const steered = []
+  const agent = {
+    id: 'a1',
+    session: { id: 'session-plan', header: { cwd: 'C:\\work\\demo' } },
+    steer: (message) => steered.push(message),
+  }
+
+  const result = await definition.handler({ agent, rawInput: 'review-mark' })
+  assertEqual(result.kind, 'success', 'kind')
+  const text = steered[0].content[0].text
+  assert(text.includes('Plan directory:'), 'the plan directory is named')
+  assert(text.includes(join('C:\\work\\demo', '.sonata', 'plan')), 'the default plan directory is .sonata/plan')
+  assert(text.includes(join('C:\\work\\demo', '.sonata', 'product')), 'the product directory is named as a source')
+  assert(text.includes(join('C:\\work\\demo', '.sonata', 'spec')), 'the spec directory is named as a source')
+  assert(text.includes('review-mark'), 'the task travels')
+  assertUserMessage(steered[0], 'plan steer')
+
+  const relative = planDefinition({ planDirectory: 'notes/plan' })
+  const relativeResult = await relative.handler({ agent, rawInput: 'x' })
+  assert(relativeResult.text.includes(join('C:\\work\\demo', 'notes', 'plan')), 'a relative planDirectory resolves against the project')
+
+  const absolute = planDefinition({ planDirectory: 'D:\\plan' })
+  const fixed = await absolute.handler({ agent, rawInput: 'x' })
+  assert(fixed.text.includes('D:\\plan'), 'an absolute planDirectory is used as is')
+
+  let failed = false
+  try {
+    planDefinition({ planDirectory: '  ' })
+  } catch (error) {
+    failed = /planDirectory/.test(String(error?.message))
+  }
+  assert(failed, 'an empty planDirectory fails at load')
+})
+
+await testAsync('plan: a second run adds the task, not a second protocol', async () => {
+  const store = join(ROOT, 'tmp', 'plan-journal')
+  rmSync(store, { recursive: true, force: true })
+  const definition = planDefinition({ reportDirectory: store })
+  const steered = []
+  const agent = {
+    id: 'a1',
+    session: { id: 'session-plan-twice', header: { cwd: 'C:\\work\\demo' } },
+    steer: (message) => steered.push(message),
+  }
+
+  await definition.handler({ agent, rawInput: 'first plan' })
+  const second = await definition.handler({ agent, rawInput: 'second plan' })
+
+  const [one, two] = steered.map((message) => message.content[0].text)
+  assert(one.includes('What you read first'), 'the first run carries the protocol')
+  assert(!two.includes('What you read first'), 'the second run does not repeat it')
+  assert(two.includes('second plan'), 'the second run still carries its task')
+  assert(two.includes('already installed'), 'and says why it is short')
+  assert(second.text.includes('.sonata'), 'the receipt names the plan directory')
+
+  rmSync(store, { recursive: true, force: true })
 })
 
 test('spec: the shape check catches what a model would miss', () => {
@@ -2491,6 +2596,17 @@ test('audit: registered as a read-only command with no report flag', () => {
   assert(definition.input.hint.includes('sub'), 'and it offers the isolated run')
 })
 
+test('artifacts live under .sonata, one folder per kind', () => {
+  const cwd = join(ROOT, 'tmp', 'artifact-root')
+  assertEqual(specDirectory(cwd), join(cwd, '.sonata', 'spec'), 'spec tree lives under .sonata/spec')
+  const product = productDefinition()
+  const plan = planDefinition()
+  assert(product !== undefined && plan !== undefined, 'both commands are registered')
+  const correct = read('index.js')
+  assert(correct.includes('.sonata/correct/rules.md'), 'the correct rule table lives under .sonata/correct')
+  assert(correct.includes('resolveArtifactDirectory'), 'directory defaults come from one helper')
+})
+
 await testAsync('product: the tier is chosen and the documents go to the design directory', async () => {
   const definition = productDefinition()
   const steered = []
@@ -2506,7 +2622,7 @@ await testAsync('product: the tier is chosen and the documents go to the design 
   const text = steered[0].content[0].text
   assert(text.includes('Tier: quick'), 'the tier is the first word')
   assert(text.includes('is offline support worth it'), 'and the task keeps the rest of the sentence')
-  assert(text.includes(join('C:\\work\\demo', 'docs', 'design')), 'the design directory is named')
+  assert(text.includes(join('C:\\work\\demo', '.sonata', 'product')), 'the product directory is named')
   assertUserMessage(steered[0], 'design steer')
 })
 
@@ -2529,16 +2645,20 @@ await testAsync('product: a second run adds the task, not a second protocol', as
   assert(!two.includes('When not to use'), 'the second run does not repeat it')
   assert(two.includes('second design'), 'the second run still carries its task')
   assert(two.includes('already installed'), 'and says why it is short')
-  assert(second.text.includes('design'), 'the receipt names the documents directory')
+  assert(second.text.includes('.sonata'), 'the receipt names the documents directory')
 
   rmSync(store, { recursive: true, force: true })
 })
 
-await testAsync('product: the design directory is configurable', async () => {
+await testAsync('product: the product directory is configurable', async () => {
   const agent = { id: 'a1', session: { header: { cwd: 'C:\\work\\demo' } }, steer: () => {} }
   const relative = productDefinition({ designDirectory: 'notes/design' })
   const result = await relative.handler({ agent, rawInput: 'x' })
   assert(result.text.includes(join('C:\\work\\demo', 'notes', 'design')), 'a relative path resolves against the project')
+
+  const preferred = productDefinition({ productDirectory: 'notes/product' })
+  const preferredResult = await preferred.handler({ agent, rawInput: 'x' })
+  assert(preferredResult.text.includes(join('C:\\work\\demo', 'notes', 'product')), 'productDirectory is accepted')
 
   const absolute = productDefinition({ designDirectory: 'D:\\design' })
   const fixed = await absolute.handler({ agent, rawInput: 'x' })
@@ -2562,7 +2682,7 @@ await testAsync('product: an empty task falls back to the project in this sessio
 
   const text = steered[0].content[0].text
   assert(text.includes('Tier: default'), 'the default tier')
-  assert(text.includes('design the next step for the project'), 'and a task that says so')
+  assert(text.includes('analyse the requirements for the project'), 'and a task that says so')
 })
 
 await testAsync('product: a host without steer fails loudly', async () => {
@@ -2622,7 +2742,7 @@ test('delivery: only complete UserMessages reach the host', () => {
   // session event. A partial `{ content, source }` has no id and no role, so the
   // log fails validation on the next load and the conversation cannot be opened.
   // Guarding the call sites here is cheaper than discovering it in a session log.
-  const files = ['index.js', 'src/command.js', 'src/delivery.js']
+  const files = ['index.js', 'sdk/integration/session-command.mjs', 'sdk/kit/delivery.mjs', 'sdk/kit/flow.mjs']
   for (const file of files) {
     const text = read(file)
     for (const method of ['steer', 'followup', 'inject', 'send']) {
@@ -2631,8 +2751,8 @@ test('delivery: only complete UserMessages reach the host', () => {
   }
 
   // Both delivery paths go through the one builder that adds id, role, and source.
-  assert(read('src/command.js').includes('agent.steer(userMessage('), 'steer takes a built UserMessage')
-  assert(/agent\.followup\(message\)/.test(read('index.js')), 'followup takes a built message')
+  assert(read('sdk/integration/session-command.mjs').includes('agent.steer(userMessage('), 'steer takes a built UserMessage')
+  assert(/agent\.followup\(message\)/.test(read('sdk/integration/host.mjs')), 'followup takes a built message')
   const built = userMessage('x')
   assertUserMessage(built, 'userMessage')
   assertUserMessage(reportMessage('r', 'Write in English.'), 'reportMessage')
@@ -2666,7 +2786,7 @@ test('journal: a missing id is rejected, not coerced into one shared file', () =
 })
 
 test('identity: one rule keys every piece of per-session state', () => {
-  const shell = read('src/command.js')
+  const shell = read('sdk/integration/session-command.mjs')
   const entry = read('index.js')
   // The old inline expression is gone from both, so a run's single-flight slot
   // and its journal record cannot be keyed by two different ids.
@@ -2783,7 +2903,7 @@ test('lifecycle: cancel answers from the contract', () => {
 
 test('lifecycle: every journal state literal comes from STATE', () => {
   const known = new Set(Object.values(STATE))
-  for (const file of ['index.js', 'src/command.js']) {
+  for (const file of ['index.js', 'sdk/integration/session-command.mjs', 'sdk/kit/flow.mjs']) {
     const source = read(file)
     const literals = [...source.matchAll(/state:\s*'([a-z-]+)'/g)].map((match) => match[1])
     assertEqual(literals.length, 0, `${file} still writes raw state literals: ${literals.join(', ')}`)
@@ -2872,6 +2992,224 @@ await testAsync('caption: captionTeam:false leaves the session Team switch alone
   assertEqual(called, 0, 'setEnabled is never called')
   assert(!result.text.includes('智能体团队协作'), 'and the receipt stays silent about Team')
   rmSync(store, { recursive: true, force: true })
+})
+
+// ---------------------------------------------------------------------------
+// SDK: contract / kit / integration boundaries
+// ---------------------------------------------------------------------------
+
+const sdkFiles = (dir) => {
+  const out = []
+  const walk = (current) => {
+    for (const entry of readdirSync(join(ROOT, current), { withFileTypes: true })) {
+      const relative = join(current, entry.name).replaceAll('\\', '/')
+      if (entry.isDirectory()) walk(relative)
+      else out.push(relative)
+    }
+  }
+  walk(dir)
+  return out
+}
+const importSpecifiers = (source) => [...source.matchAll(/(?:from\s+|import\s*\(\s*)['"]([^'"]+)['"]/g)].map((match) => match[1])
+
+test('sdk: contract validates and normalizes a command declaration', () => {
+  const valid = defineCommand({
+    name: 'third-party-check',
+    description: 'Checks things',
+    persona: { directory: '/tmp/persona', text: 'persona' },
+  })
+  assertEqual(valid.kind, 'task', 'kind defaults to task')
+  assertEqual(valid.command, 'third-party-check', 'a task command journal label defaults to its name')
+
+  const missing = validateCommandSpec({ name: 'no-description' })
+  assert(!missing.ok, 'a declaration without a description is refused')
+  assert(missing.problems.some((problem) => problem.path === 'persona'), 'a task command needs a persona')
+
+  const bad = validateCommandSpec({ name: 'Bad Name', kind: 'nope', descriptionKey: 'x', defaultScop: 'branch' })
+  assert(bad.problems.some((problem) => problem.code === 'invalid-name'), 'name pattern')
+  assert(bad.problems.some((problem) => problem.code === 'unknown-field'), 'unknown field is reported, not defaulted')
+
+  const pack = defineCommandPack({
+    id: 'probe-pack',
+    commands: [{ name: 'probe-local', kind: 'local', description: 'Probe', run: () => ({ kind: 'success', text: 'ok' }) }],
+  })
+  assertEqual(pack.commands[0].kind, 'local', 'pack commands are normalized')
+  const duplicate = validateCommandPack({ id: 'dup', commands: [valid, { ...valid }] })
+  assert(duplicate.problems.some((problem) => problem.code === 'duplicate-name'), 'duplicate names are refused')
+  assert(String(CONTRACT_VERSION).length > 0, 'the contract carries a version')
+  assertThrows(() => defineCommand({ name: 'no-description' }), /invalid command spec/, 'defineCommand fails loudly')
+})
+
+test('sdk: conformance checks the pack contract and persona files', () => {
+  const dir = join(ROOT, 'tmp', 'sdk-conformance-persona')
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'AGENT.md'), '# persona\n')
+  const good = checkCommandPack({
+    id: 'good-pack',
+    commands: [{ name: 'good-one', description: 'One', persona: { directory: dir, text: 'persona' } }],
+  })
+  assertEqual(good.ok, true, 'a valid pack passes')
+  assertEqual(good.contractVersion, CONTRACT_VERSION, 'it reports the contract version')
+
+  const missing = checkCommandPack({
+    id: 'bad-pack',
+    commands: [{ name: 'bad-one', description: 'One', persona: { directory: join(dir, 'missing'), text: 'persona' } }],
+  })
+  assert(!missing.ok && missing.problems.some((problem) => problem.code === 'missing-persona-file'),
+    'a declared persona directory must hold AGENT.md')
+  rmSync(dir, { recursive: true, force: true })
+})
+
+test('sdk: kit, contract and testing import only node built-ins and each other', () => {
+  for (const dir of ['sdk/contract', 'sdk/kit', 'sdk/testing']) {
+    for (const file of sdkFiles(dir)) {
+      if (!file.endsWith('.mjs')) continue
+      for (const specifier of importSpecifiers(read(file))) {
+        const allowed = specifier.startsWith('node:')
+          || specifier.startsWith('./')
+          || (dir !== 'sdk/contract' && specifier.startsWith('../contract/'))
+        assert(allowed, `${file}: forbidden import ${specifier}`)
+      }
+    }
+  }
+  for (const file of sdkFiles('sdk/integration')) {
+    if (!file.endsWith('.mjs')) continue
+    for (const specifier of importSpecifiers(read(file))) {
+      const allowed = specifier.startsWith('node:')
+        || specifier.startsWith('./')
+        || specifier.startsWith('../kit/')
+        || specifier.startsWith('../contract/')
+      assert(allowed, `${file}: forbidden import ${specifier}`)
+    }
+  }
+})
+
+test('sdk: no built-in command or persona lives in the SDK', () => {
+  const builtins = ['sonata-review', 'sonata-simplify', 'sonata-scrub', 'sonata-audit', 'sonata-merge', 'sonata-ask',
+    'sonata-spec', 'sonata-caption', 'sonata-product', 'sonata-plan', 'sonata-pua', 'sonata-correct', 'sonata-status', 'sonata-cancel']
+  for (const file of sdkFiles('sdk')) {
+    assert(!file.endsWith('/AGENT.md'), `${file}: personas are product content, not SDK`)
+    const source = read(file)
+    for (const name of builtins) assert(!source.includes(name), `${file}: names the built-in command ${name}`)
+  }
+})
+
+test('sdk: built-in commands go through the public contract and shell', () => {
+  const index = read('index.js')
+  assert(index.includes("from './sdk/kit/index.mjs'"), 'built-ins import the public kit entry')
+  assert(index.includes("from './sdk/integration/index.mjs'"), 'built-ins import the public integration entry')
+  assert(index.includes('defineCommandPack({'), 'built-ins declare one validated pack')
+  assert(index.includes('connectCommandPack(ctx, pack, { host })'), 'built-ins connect through the public handshake')
+  assert(!index.includes('SessionCommand'), 'the built-in entry does not construct the shell directly')
+  const shell = read('sdk/integration/session-command.mjs')
+  assert(shell.includes('createCommandFlow'), 'the shell runs the shared kit flow')
+})
+
+await testAsync('sdk: a third-party pack connects to a host command plane', async () => {
+  const registered = []
+  const ctx = {
+    effect: () => () => {},
+    get: () => undefined,
+    on: () => () => {},
+    commands: {
+      register: (definition) => {
+        registered.push(definition)
+        return () => {}
+      },
+    },
+  }
+  const pack = defineCommandPack({
+    id: 'probe-pack',
+    commands: [{
+      name: 'probe-hello',
+      kind: 'local',
+      description: 'Says hello',
+      run: () => ({ kind: 'success', text: 'hello from the pack' }),
+    }],
+  })
+  const store = join(ROOT, 'tmp', 'sdk-connect')
+  rmSync(store, { recursive: true, force: true })
+  const connection = connectCommandPack(ctx, pack, { reportDirectory: store, translate: (locale, key) => key })
+  assertEqual(connection.ok, true, 'connection ok')
+  assertEqual(connection.registered.join(','), 'probe-hello', 'registered name')
+  const definition = registered.find((entry) => entry.name === 'probe-hello')
+  assertEqual(definition.description, 'Says hello', 'a literal description is accepted')
+  const result = await definition.handler({ agent: { id: 'a', session: { id: 's' } }, rawInput: '' })
+  assertEqual(result.kind, 'success', 'the local handler answers')
+  assertEqual(result.text, 'hello from the pack', 'through the same shell')
+  connection.dispose()
+  rmSync(store, { recursive: true, force: true })
+})
+
+await testAsync('sdk: the kit flow prepares, executes and journals with injected ports', async () => {
+  const dir = join(ROOT, 'tmp', 'sdk-flow-persona')
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'AGENT.md'), '# persona\n')
+  const translate = createTranslator({
+    messages: { en: { 'cmd.one': 'One', 'error.noCwd': 'no cwd', 'cmd.queuedPlan': 'plan {scope}' } },
+    fallback: 'en',
+  })
+  const spec = defineCommand({
+    name: 'sdk-flow-one',
+    command: 'one',
+    descriptionKey: 'cmd.one',
+    persona: loadPersona(dir),
+    structured: true,
+    dryRunText: 'Report only.',
+  })
+  const journal = createMemoryJournal()
+  const states = []
+  const tracked = {
+    ...journal,
+    async write(id, record) {
+      states.push(record.state)
+      return journal.write(id, record)
+    },
+  }
+  const flow = createCommandFlow({
+    spec,
+    ports: {
+      journal: tracked,
+      translate,
+      cwdOf: () => ROOT,
+      now: () => Date.parse('2026-01-01T00:00:00Z'),
+      planMaxAgeMs: 60_000,
+      runIsolatedAgent: async () => JSON.stringify({
+        overall_explanation: 'done',
+        findings: [{ title: 'One', body: 'A finding.', priority: 'P1', file: 'src/a.js', line: 3 }],
+      }),
+    },
+  })
+  const agent = createFakeAgent({ cwd: ROOT, sessionId: 'sdk-flow-session' })
+  const signal = new AbortController().signal
+  const t = (key) => translate('en', key)
+  const resolved = await flow.resolveTask(agent, '', signal, 'en', t, 'sdk-flow-session', true, false)
+  assertEqual(resolved.mode, 'dry-run', 'the report flag means dry-run')
+  const prompt = await flow.prepare(agent, '', signal, 'en', t, 'sdk-flow-session', true)
+  assert(prompt.includes('Report only.'), 'the dry-run line is in the prompt')
+  const text = await flow.execute(agent, resolved, signal, 'en', t, 'sdk-flow-session')
+  assertEqual(states.join('>'), 'submitted>running>finished', 'journal states follow the lifecycle')
+  assert(text.includes('A finding.'), 'the structured report is parsed and rendered')
+  const record = await journal.read('sdk-flow-session')
+  assertEqual(record.state, 'finished', 'the final record is finished')
+  assert(record.result.includes('src/a.js:3'), 'the journal holds the rendered result')
+  rmSync(dir, { recursive: true, force: true })
+})
+
+test('sdk: the standalone kit example runs without DSH', () => {
+  const output = execFileSync(process.execPath, [join(ROOT, 'examples', 'standalone-kit', 'run.mjs')], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  })
+  const result = JSON.parse(output)
+  assertEqual(result.dshLoaded, false, 'the example reports no DSH loaded')
+  assertEqual(result.conformance, true, 'its declared pack passes conformance')
+  assertEqual(result.mode, 'dry-run', 'the report run stays read-only')
+  assertEqual(result.journalStates.join('>'), 'submitted>running>finished', 'the flow journals every step')
+  assertEqual(result.reportRendered, true, 'the structured report is rendered')
+  assertEqual(result.promptCarriesPersona, true, 'the prompt names the persona directory')
 })
 
 console.log(`\n${passed} passed, ${failures.length} failed`)

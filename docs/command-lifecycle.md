@@ -1,10 +1,10 @@
 # 命令生命周期契约
 
 一条命令从被受理到结束，会经过哪些阶段、每个阶段谁负责、留下什么记录、能不能被取消——这些
-以前散在 `AGENTS.md` 的「生命周期」一栏、`src/command.js` 的 `state` 字符串和 `/sonata-status`
-的 `if` 里。现在只有一份：**本文件是叙述，`src/lifecycle.js` 是数据，测试是守卫**。
+以前散在 `AGENTS.md` 的「生命周期」一栏、`sdk/integration/session-command.mjs` 的 `state` 字符串和 `/sonata-status`
+的 `if` 里。现在只有一份：**本文件是叙述，`sdk/kit/lifecycle.mjs` 是数据，测试是守卫**。
 
-改状态名或迁移时三处同改：`src/lifecycle.js`、本文件、`evals/run.mjs` 里的生命周期测试。
+改状态名或迁移时三处同改：`sdk/kit/lifecycle.mjs`、本文件、`evals/run.mjs` 里的生命周期测试。
 
 ## 两个轴，别混
 
@@ -24,7 +24,7 @@
 | shape | 人看到什么 | 什么时候算完 | 命令 |
 | --- | --- | --- | --- |
 | `once` | 一条命令把任务交出去（给会话或给子代理），一轮或几轮后拿到结果 | 那一次运行结束 | review、simplify、scrub、audit、merge、ask、pua |
-| `dialogue` | 命令装好协议，之后多轮问答把人拉进设计/规格，人批了才继续 | 人批准，或人明确停下 | spec（多轮澄清）、product（随人回答推进） |
+| `dialogue` | 命令装好协议，之后多轮问答把人拉进需求/规格/规划，人批了才继续 | 人批准，或人明确停下 | spec（多轮澄清）、product（随人回答推进）、plan（随人回答推进） |
 | `loop` | 命令装好协议 + 台账 + goal，多轮多步**自动续跑**，写 `## Close` 才收口 | 台账出现 `## Close`，命令关闭 goal | caption |
 | `query` | 立即回答一行状态，不产生任何运行 | 立即 | status、cancel |
 
@@ -72,16 +72,16 @@ shape 是**文档事实**（记在命令表与本节），不写进代码；fami
 
 | 读/写方 | 做什么 | 用到的契约 |
 | --- | --- | --- |
-| `src/command.js` 的 `inject` | 交付后写 `installed` | `STATE.INSTALLED` |
-| `src/command.js` 的 `prepare` | 内联任务排队后写 `submitted` | `STATE.SUBMITTED` |
-| `src/command.js` 的 `execute` | 开跑写 `running`，返回写 `finished` | `STATE.RUNNING` / `STATE.FINISHED` |
-| `src/command.js` 的 `startIsolated` 失败路径 | 有运行且非 abort 时写 `failed` | `failureRecord()` |
+| `sdk/integration/session-command.mjs` 的 `inject` | 交付后写 `installed` | `STATE.INSTALLED` |
+| `sdk/integration/session-command.mjs` 的 `prepare` | 内联任务排队后写 `submitted` | `STATE.SUBMITTED` |
+| `sdk/integration/session-command.mjs` 的 `execute` | 开跑写 `running`，返回写 `finished` | `STATE.RUNNING` / `STATE.FINISHED` |
+| `sdk/integration/session-command.mjs` 的 `startIsolated` 失败路径 | 有运行且非 abort 时写 `failed` | `failureRecord()` |
 | `index.js` 的 `runGate` 收尾 | 写 `done` | `STATE.DONE` |
 | `/sonata-status` | `statusOf(record)` → `none` / `installed` / `submitted` / `interrupted` / `failed` / `finished` / `done` / `unknown`，再叠台账等产物 | `statusOf` |
 | `/sonata-cancel` | `cancelAction({hasSlot, record})` → `abort` / `injected` / `stale` / `none` | `cancelAction` |
 | `approvedPlan` | 只认 `finished` 且 `mode === 'dry-run'` 的记录 | `STATE.FINISHED` |
 
-**状态字面量只允许出现在 `src/lifecycle.js`**；其余文件 `import { STATE }`。
+**状态字面量只允许出现在 `sdk/kit/lifecycle.mjs`**；其余文件 `import { STATE }`。
 
 ## 5. 命令对照表
 
@@ -92,6 +92,7 @@ shape 是**文档事实**（记在命令表与本节），不写进代码；fami
 | `/sonata-pua` | `once` | `inject` | `protocol` | `installed` |
 | `/sonata-spec` | `dialogue` | `inject` | `protocol` | `installed` |
 | `/sonata-product` | `dialogue` | `inject` | `protocol` | `installed` |
+| `/sonata-plan` | `dialogue` | `inject` | `protocol` | `installed` |
 | `/sonata-caption` | `loop` | `inject` | `protocol` | `installed`（进度看台账 `runPhase`）；另把会话的 Team 开关打开（`ctx.agentTeams`），不改变 family/state |
 | `/sonata-correct` | `once` | `inject` | `protocol` | `installed` |
 | `/sonata-status` `/sonata-cancel` | `query` | `local` | `sync` | 无记录，立即回答 |
@@ -102,7 +103,7 @@ shape 是**文档事实**（记在命令表与本节），不写进代码；fami
 ## 6. 新增命令 / 新增状态
 
 - **不要新增 `kind`**。新命令只能是 `task` / `inject` / `local` 之一，族由 `familyOf` 算出来。
-- 需要新状态 → 先改 `src/lifecycle.js`（`STATE`、`LIFECYCLES` 的 `states` / `next` / `terminal`），同 commit 改本文件，再加测试。
+- 需要新状态 → 先改 `sdk/kit/lifecycle.mjs`（`STATE`、`LIFECYCLES` 的 `states` / `next` / `terminal`），同 commit 改本文件，再加测试。
 - 写记录一律走 `this.record(...)`（`command.js`），别直接 `journal.write`；`done` 那种插件侧操作除外。
 - 状态判断不要自己写 `record.state === '...'`：`statusOf` / `cancelAction` 就是给调用方用的。
 

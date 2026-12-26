@@ -42,7 +42,7 @@ Ask in this order; stop at the first "yes":
 
 1. Is the answer one file and one value? → just do it.
 2. Is the scope already fixed by someone else, and only implementation is left? →
-   that is `/sonata-caption`, not this.
+   that is `/sonata-plan` (or `/sonata-caption` if a plan exists), not this.
 3. Are the users, the failure form, and the entry point already obvious to the
    person? → say what you would change and ask, rather than designing it.
 

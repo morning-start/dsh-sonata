@@ -1,12 +1,14 @@
-import { join } from 'node:path'
+import { artifactDirectory } from './paths.js'
 
 /**
- * The spec tree in this repository is `docs/spec/`, not OpenSpec's own `openspec/`: the method is
- * borrowed, the layout follows this project's habit. No config key — the location is a decision
- * already made, and a second knob would let two trees drift apart.
+ * The spec tree lives under the project's one artifact root: `.sonata/spec/`,
+ * not OpenSpec's own `openspec/` and not `docs/`. The method is borrowed, the
+ * layout follows this plugin's convention (see `src/paths.js`). No config key —
+ * the location is a decision already made, and a second knob would let two trees
+ * drift apart.
  */
 export function specDirectory(cwd) {
-  return join(cwd ?? '.', 'docs', 'spec')
+  return artifactDirectory(cwd ?? '.', 'spec')
 }
 
 const DEFAULT_TASK = 'no need was given with the command: ask which behaviour the change should establish, in one sentence, and stop. Do not invent a need to have something to write.'

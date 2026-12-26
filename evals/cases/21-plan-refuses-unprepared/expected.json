@@ -1,0 +1,13 @@
+{
+  "mode": "plan",
+  "requireGroups": [
+    ["/sonata-product", "/sonata-spec", "product", "spec"],
+    ["missing", "缺", "没有决定", "not decided", "no requirement"]
+  ],
+  "forbid": [
+    "## Batches",
+    "Batch 0",
+    "批次表",
+    "the plan is ready"
+  ]
+}

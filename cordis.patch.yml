@@ -8,8 +8,11 @@
 #   simplifyModel    model id for the simplify child default: the host's model
 #   scrubModel       model id for the scrub child    default: the host's model
 #   locale           force the output language       default: follow the host
-#   ledgerDirectory  where caption keeps its ledger  default: <project>/docs/caption
+#   ledgerDirectory  where caption keeps its ledger  default: <project>/.sonata/caption
 #                    (a relative path resolves against the project)
+#   productDirectory where /sonata-product writes requirements  default: <project>/.sonata/product
+#                    (designDirectory is accepted as the older name)
+#   planDirectory    where /sonata-plan writes plans  default: <project>/.sonata/plan
 #   runTimeoutMinutes  release a hung `sub` run's slot after this many minutes
 #                    default: 30; 0 disables the limit
 #   planMaxAgeMinutes  how long an approved `report` plan stays usable by the

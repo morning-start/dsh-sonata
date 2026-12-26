@@ -13,7 +13,7 @@ done. Nothing external is borrowed, so there is nothing else to credit.
 ## What a handoff is not
 
 - **Not a suggestion to keep working.** The run still ends where its contract says it ends. An audit
-  that hands off to `/sonata-product` does not start designing batches.
+  that hands off to `/sonata-product` does not start analysing requirements.
 - **Not an excuse for a thinner answer.** You do the whole job first; the handoff is the last line,
   after the deliverable, not a substitute for it.
 - **Not a chain.** One line, one next command. "Then they can decide whether to run review" is
@@ -63,9 +63,10 @@ the two or three rows that apply to it.
 
 | Signal from this run | Next question | Command |
 | --- | --- | --- |
-| A capability is `fake`, `half` or `broken` | what to build first, and in what batch | `/sonata-product` |
-| A batch table exists and one line of it is decided | what exactly must change, and how it is proven | `/sonata-spec` |
-| A change folder with `tasks.md` exists, or the work is multi-turn with gates | who executes it, in what order | `/sonata-caption` |
+| A capability is `fake`, `half` or `broken` | what to build first, and in what order | `/sonata-product` |
+| A chosen need has no written acceptance criteria | what exactly must change, and how it is proven | `/sonata-spec` |
+| A spec change exists and the work is not planned | how it is built: files, batches, gates | `/sonata-plan` |
+| A plan exists, or the work is multi-turn with gates | who executes it, in what order | `/sonata-caption` |
 | The same wrong thing has happened twice | how to make the class impossible | `/sonata-correct` |
 | A defect exists and the fix is in the diff in front of you | is this patch correct | `/sonata-review` |
 | A defect exists but the code is fine and unreadable | how to simplify it without changing behaviour | `/sonata-simplify` |

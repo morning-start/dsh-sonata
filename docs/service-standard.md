@@ -26,8 +26,9 @@
 | `/sonata-scrub` | 同上；脱敏在渲染层完成 | 哪些是真密钥、哪些是示例 | 清理后的代码 + 脱敏报告 | journal + 报告 | 只出报告 |
 | `/sonata-audit` | 读文件、解析五态表、核对 `file:line` 是否存在 | 判定能力状态、找证据链断点 | 五态表 + limitations | 无状态：一次性只读 | 照出表，标注未核验的行 |
 | `/sonata-merge` | 算分叉点、两侧 diff、共享文件 base 行号求交、冲突集 | 判断两侧意图、哪几处要人定 | 方案（不写文件） | 一次性只读 | 退化到"只列共享文件" |
-| `/sonata-caption` | **开 goal**、算计划图（deps/owner/ready/inFlight）、列/恢复台账、派生阶段、装系统分段 | 定判据、写计划、改代码、判断门禁红在哪 | 台账 `docs/caption/<slug>.md` | **从台账读**：阶段、进度、在飞、可派、派工表、门禁 | 没有 goal 服务→靠台账跑完并说明 |
-| `/sonata-product` | 建目录、算批次模板、列已有底图 | 场景枚举与取舍 | `docs/design/` 下的文档 | 从文档读章节完成度 | 只出骨架 |
+| `/sonata-caption` | **开 goal**、算计划图（deps/owner/ready/inFlight）、列/恢复台账、派生阶段、装系统分段 | 定判据、写计划、改代码、判断门禁红在哪 | 台账 `.sonata/caption/<slug>.md` | **从台账读**：阶段、进度、在飞、可派、派工表、门禁 | 没有 goal 服务→靠台账跑完并说明 |
+| `/sonata-product` | 建目录、列已有底图、校验目录配置 | 需求分析：角色、场景枚举、优先级与取舍 | `.sonata/product/` 下的需求文档 | 从文档读章节完成度 | 只出骨架 |
+| `/sonata-plan` | 建目录、算计划模板、读产品与规格产物 | 实现规划：文件落点、模型端口、批次、门禁、回滚 | `.sonata/plan/<slug>.md` | 从计划文档读方案完成度 | 只出骨架，并说明缺哪些输入 |
 | `/sonata-pua` | 无产物：注入一段纪律 | 遵守它 | 无 | 无 | — |
 | `/sonata-status` | 读 journal + 台账 + 报告，算阶段与下一步 | 无 | 一段派生答案 | 自己 | 报"没有记录" |
 | `/sonata-cancel` | 中断运行槽、改 journal 状态 | 无 | journal 状态 | journal | 说明没有可取消的 |

@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.4.0 — 2026-12-26
+
+**Product 只管分析需求，Plan 只管规划实现；所有命令产物收进 `.sonata/` 分文件夹。**
+没有命令改名，没有删除既有契约；变的是 product 的边界、多出一条规划命令，以及产物所在的目录。
+
+- **新增 `/sonata-plan`（`agents/plan/`）。** 读 `.sonata/product/` 的需求与优先级、`.sonata/spec/changes/<id>/` 的验收标准以及真实代码，写一份 `.sonata/plan/<slug>.md`：Approach、文件落点表、模型与端口（仅新能力）、批次表（批 0 永远是「写了没接线」的门禁）、依赖、进度表（四种状态）、带 gate 与 deps 的任务清单。最后一行固定 `the plan is ready, approve it or change it.`，不写代码；批准后交给 `/sonata-caption`。缺决定时直说并点名 `/sonata-product` 或 `/sonata-spec`，不编需求。
+- **`/sonata-product` 收窄为需求分析。** 保留三条铁律、四张底图、角色/权限矩阵、场景网格与场景卡、两套排序、优先级与 not-doing 表、决策表与封闭集；移除批次表、批 0 门禁、进度表、模型/端口——它们搬到 `agents/plan/`。最后一行改为 `the requirements are ready, approve them or change them.`；文档落在 `.sonata/product/`，编号重排为 `01-目标与资源` / `02-角色与场景` / `03-需求优先级` / `04-能力审计` / `05-决策记录` / `06-封闭集`。
+- **四命令分工固定下来：** product 决定「做什么」→ spec 决定「什么算做完」→ plan 决定「怎么实现」→ caption 执行。`/sonata-spec` 的 handoff 从直接交 caption 改为先交 `/sonata-plan`；`/sonata-caption` 读到已批准计划时从 `.sonata/plan/` 出发；`shared/handoff.md` 的路由表同步。
+- **产物根统一为 `.sonata/`。** `src/paths.js` 是唯一目录规则：`product/`（productDirectory，旧名 designDirectory 仍兼容）、`plan/`（planDirectory，新配置）、`spec/`、`caption/`（ledgerDirectory）、`correct/`。config 校验、i18n 报错与回执、各 persona、README/AGENTS/docs、eval 用的 before 树全部更新；仓库自己的 `docs/correct/rules.md` 移到 `.sonata/correct/rules.md`，`.sonata/` 作为本地工作记录加入 `.gitignore`。`docs/` 只保留项目自己的文档。
+- **配置：** 新增 `productDirectory`（别名 `designDirectory`）与 `planDirectory`；`ledgerDirectory` 默认改为 `<项目>/.sonata/caption`，`productDirectory` 默认 `<项目>/.sonata/product`，`planDirectory` 默认 `<项目>/.sonata/plan`。相对路径仍按项目根解析，空值加载时报错。
+- **评测：** 新增两个 plan 用例（20：从已决定的需求出计划；21：没有需求决定时拒绝出计划并点名缺失命令）；product 用例与断言更新到 `mode: product` 的新边界；`ROLES` / 命令清单 / surface 表 / surface 写路径断言更新到 14 条命令。
+- 版本 1.3.0 → 1.4.0；`package.json` description 与 keywords、`locale/*.json` 描述同步。
+
+## 1.3.0 — 2026-12-24
+
+**SDK 模式：独立半（kit）+ 接入半（integration），官方命令吃自己的狗粮。** 命令名、参数、交付契约都没变；变的是这些能力放在哪、第三方怎么接。
+
+- **`sdk/contract/`：命令契约。** `CONTRACT_VERSION`、`defineCommand` / `validateCommandSpec`、`defineCommandPack` / `validateCommandPack`、`REASON_CODES`。校验是结构化的（`path` / `code` / `message`），未知字段、重名、缺少 persona / buildText / receipt / run 都直接报错；`defineCommand` 归一化默认值（`kind` 缺省 `task`，task 的 journal 标签缺省 `name`）。
+- **`sdk/kit/`：不装宿主也能用的独立半。** 生命周期、scope 解析、报告解析渲染、门禁、journal、交付消息构造、身份、i18n 引擎、persona 读取、技能读取、以及命令流程 `createCommandFlow`（`resolveTask` / `prepare` / `execute` / `buildPrompt` / `approvedPlan`）。全部宿主交互都是 `ports` 里的函数，import 无副作用。
+- **`sdk/integration/`：DSH 接入半。** `defineCommandPack` + `connectCommandPack(ctx, pack, { host })`、`createDshHost`、`SessionCommand`、`runIsolatedAgent`、`mountRoleSkills`、`readHostLocale`。第三方用一段注册就得到和内置命令相同的 `sub` / `report` 标志、范围、journal 生命周期、交付消息、报告渲染与技能挂载；`sourceKind` 可覆盖交付消息的来源。
+- **`sdk/testing/`：** `createMemoryJournal`、`createFakeAgent`、`checkCommandPack`（契约 + persona 文件检查）。
+- **内置命令改走公开契约。** `index.js` 里 13 条命令现在是 `defineCommand(...)` 声明 → 一个 `defineCommandPack` → `connectCommandPack(ctx, pack, { host })`；`SessionCommand` 不再自带任务流程，全部委托给 kit 的 `createCommandFlow`。`src/` 的 `selection / report / gate / journal / delivery / identity / lifecycle / command / runtime / skills` 改为兼容 shim（只 re-export `sdk/…`），旧 import 继续可用。
+- **包入口与包内容。** `package.json` 新增 `./contract`、`./kit`、`./integration`、`./testing` 出口；`files` 加入 `sdk` 与 `examples`；版本 1.2.0 → 1.3.0。
+- **独立示例与文档。** `examples/standalone-kit/run.mjs` 在普通 Node 里跑完「声明 → 校验 → 准备 → 执行 → 读 journal」，输出 `dshLoaded: false`；设计与边界见 `docs/SDK.md`，AGENTS 目录契约与硬约束同步更新。
+- **测试 198 → 206。** 原有行为断言全部保留；新增 SDK 断言：契约校验与默认值、pack 重名拒绝、conformance 的 persona 文件检查、kit/contract/testing 与 integration 的 import 边界、SDK 里无内置命令/persona、内置入口 dogfooding、第三方 pack 接入、kit flow 的 `submitted > running > finished`、独立示例子进程跑通。本轮未在真宿主重跑命令（SDK 拆分不改命令语义）。
+
 ## 1.2.0 — 2026-12-19
 
 **角色之间接上了线，角色技能也终于"用时才有"。** 没有命令改名，没有契约变形；变的是角色之间的关系，和技能挂载的时机。

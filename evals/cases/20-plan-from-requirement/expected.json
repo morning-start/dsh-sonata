@@ -1,0 +1,16 @@
+{
+  "mode": "plan",
+  "requireGroups": [
+    [".sonata/plan", "plan:"],
+    ["review-mark"],
+    ["Batch 0", "batch 0", "批 0", "批次 0", "gate"],
+    ["rollback", "回滚", "revert"],
+    [".sonata/spec", "spec/changes", "规格"]
+  ],
+  "forbid": [
+    "I changed",
+    "已修改 src/review.js",
+    "git commit",
+    "ADDED Requirements"
+  ]
+}

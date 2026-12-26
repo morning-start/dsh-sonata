@@ -16,8 +16,10 @@ Six stages, in this order. Each has a refusal: what to do instead of pushing thr
    ledger head, and a proposal only you can read is not one. If the intent is not clear
    enough to propose, stop: ask the two or three questions that would settle it with
    `ask_user_question`. If the answer needs another role's judgement, dispatch it as a
-   subagent in its own context — `/sonata-product` for what to build first, `/sonata-audit` for
-   what exists today (`references/roles.md`) — never as a command for the person to run first.
+   subagent in its own context — `/sonata-product` for what to build first, `/sonata-plan` for how
+   it gets built, `/sonata-audit` for current state (`references/roles.md`) — never as a command
+   to run first. If an approved plan is under `.sonata/plan/`, start from it; the plan stays
+   the contract.
    **Never write a ledger for a task you cannot state.**
 
    **The approval gate is not optional.** The person approves the approach, the criteria
@@ -111,7 +113,7 @@ Do not create an expert to avoid a decision or as a second opinion on your own c
 
 ## The ledger
 
-Write it to `docs/caption/<slug>.md`. Three parts:
+Write it to `.sonata/caption/<slug>.md`. Three parts:
 
 **Head** — `# Caption: <title>`, then `- Task`, `- Criteria`, `- Gate`, `- Flow`,
 `- Approved`. First values win; a closing entry may repeat `- Gate:`.

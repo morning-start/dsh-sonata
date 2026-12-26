@@ -23,7 +23,7 @@ an allowed answer and a suspicious one.>
 
 ## `specs/<capability>.md`
 
-This is the **delta**, not the full spec. The full text lives in `docs/spec/specs/<capability>.md`
+This is the **delta**, not the full spec. The full text lives in `.sonata/spec/specs/<capability>.md`
 and is updated when the change is archived.
 
 ```markdown
@@ -106,5 +106,5 @@ answer. Read it before drafting; the format below is only the mechanical part.
 输出三态（holds / drifted / cannot tell）+ `file:line`，**只报不改**。这是防规格式腐烂（spec rot）的入口：
 单个 id 的 verify 回答「这次改动落地了吗」，全树核对回答「这棵树还记得现在的代码吗」。
 
-**3. 上手索引。** 每次归档后刷新 `docs/spec/specs/README.md`：有哪几个能力文件、各自一句话、最近一次
+**3. 上手索引。** 每次归档后刷新 `.sonata/spec/specs/README.md`：有哪几个能力文件、各自一句话、最近一次
 归档的日期与 change-id。它是**文档不是命令**——新人（或新会话）先读它，就知道这棵树有多大、从哪看起。

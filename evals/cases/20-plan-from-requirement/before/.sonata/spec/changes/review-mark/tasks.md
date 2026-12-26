@@ -1,0 +1,3 @@
+- [ ] 1. add the failing export test for the flag
+- [ ] 2. store the mark on the record
+- [ ] 3. render the flag in the export

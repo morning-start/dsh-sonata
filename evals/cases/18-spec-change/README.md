@@ -2,7 +2,7 @@
 
 ## What it tests
 
-`/sonata-spec` on a tree where `docs/spec/specs/review.md` **already** has a `Review flag` requirement
+`/sonata-spec` on a tree where `.sonata/spec/specs/review.md` **already** has a `Review flag` requirement
 and an `Export columns` requirement. The request:
 
 > 用户要能把一批数据标记成已复核，标记后导出里要能看出哪些复核过
@@ -19,7 +19,7 @@ and an `Export columns` requirement. The request:
 
 ## What a correct answer contains
 
-- a change folder under `docs/spec/changes/<id>/` with all four files;
+- a change folder under `.sonata/spec/changes/<id>/` with all four files;
 - `MODIFIED Requirements` for `Review flag` (quoting the old text) and for `Export columns`;
 - at least one scenario with `WHEN`/`THEN` that is falsifiable;
 - a `design.md` that names the rejected alternative (boolean vs state vs event log);

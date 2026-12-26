@@ -9,7 +9,7 @@ references 里，是因为**写的人和做的人必须看到同一条验收标�
 ## 一个 change 由四份文件组成
 
 ```
-docs/spec/changes/<change-id>/
+.sonata/spec/changes/<change-id>/
   proposal.md    为什么做，改哪些能力，不做什么
   design.md      怎么实现，取舍在哪，被否掉的方案
   tasks.md       可勾选的工作项，一项一个门禁

@@ -1,10 +1,10 @@
-# 十一个角色的现状、它们之间的连接，以及这次改了什么
+# 十二个角色的现状、它们之间的连接，以及这次改了什么
 
 这份文档回答三件事：**现在有哪些 agent、各自能做什么**；**它们之间当时是怎么连的（几乎没连）**；**这次把连接和"只属于自己的能力"怎么补上的**。读它是为了改 persona 或加角色之前先知道自己在动哪根线。
 
 数据来源：`agents/*/AGENT.md`、`agents/*/references/*.md`、`index.js` 的 `SURFACE`、以及一次全库 `sonata-*` 交叉引用扫描。长度/余量/孤儿引用由 `.agents/skills/agent-creator/scripts/role-report.mjs` 报告。
 
-## 一、十一个角色
+## 一、十二个角色
 
 `kind` 指命令把任务投到哪：`inject` = 当前会话，`task` = 隔离子 agent，`local` = 插件自己算完就返回。
 
@@ -16,10 +16,11 @@
 | `audit` | 能力是真通了，还是只是看起来有 | `task`，只读 | 一个 JSON：`capabilities[]`（五态 `fake/half/broken/wired/missing` + `evidence{file,line_range}` + `batch`）/ `limitations[]` | read grep glob | **无** | 否 |
 | `merge` | 这次合并哪几处必须人定 | `task`，只读 | 六段固定顺序：Baseline / Intent / Shared files（含 verdict）/ Disjoint / Not a git problem / Sequence | read grep glob bash | **无** | 否 |
 | `ask` | 主线忙着时旁路问一句 | `task`，永远隔离 | 纯 Markdown，无信封；证据以 `path:line` 贴在支撑处；末尾一行说没查到什么 | read grep glob | **无** | 否 |
-| `spec` | 把已决定的需求写成可验收的改动 | `inject` | `docs/spec/changes/<id>/` 四份文件（proposal / delta / design / tasks）；回复四行 | read grep glob write | `docs/spec/**` | 否 |
-| `caption` | 复杂任务：跨轮、要验证、要台账 | `inject` | 六段过程 + `docs/caption/<slug>.md`（Head / Plan / Entries）；`todo_write` 每轮由 Plan 重算后推给会话 | read grep glob bash write subagent wait_agent todo_write | 整个工作区 | **是**（每波 ≤ 3） |
-| `product` | 场景驱动：把"缺什么"压成批次方案 | `inject` | 会话里六段 + `docs/design/` 固定编号文档；末行 **the plan is ready, approve it or change it.** | read grep glob write | `docs/design/**` | 否 |
-| `correct` | 把一类重复错误变成不可能再犯 | `inject` | 四段：Classes found / Fixed / Left open / Rule table；追加写入 `docs/correct/rules.md` | read grep glob bash write | 工作区 + `docs/correct/**` | 否 |
+| `spec` | 把已决定的需求写成可验收的改动 | `inject` | `.sonata/spec/changes/<id>/` 四份文件（proposal / delta / design / tasks）；回复四行 | read grep glob write | `.sonata/spec/**` | 否 |
+| `caption` | 复杂任务：跨轮、要验证、要台账 | `inject` | 六段过程 + `.sonata/caption/<slug>.md`（Head / Plan / Entries）；`todo_write` 每轮由 Plan 重算后推给会话 | read grep glob bash write subagent wait_agent todo_write | 整个工作区 | **是**（每波 ≤ 3） |
+| `product` | 场景驱动：把"缺什么"压成需求、场景与优先级 | `inject` | 会话里六段 + `.sonata/product/` 固定编号文档；末行 **the requirements are ready, approve them or change them.** | read grep glob write | `.sonata/product/**` | 否 |
+| `plan` | 把已决定的需求规划成可执行的实现路径 | `inject` | 会话里方案 + `.sonata/plan/<slug>.md`（Approach / 落点 / 批次 / 进度 / Tasks）；末行 **the plan is ready, approve it or change it.** | read grep glob write | `.sonata/plan/**` | 否 |
+| `correct` | 把一类重复错误变成不可能再犯 | `inject` | 四段：Classes found / Fixed / Left open / Rule table；追加写入 `.sonata/correct/rules.md` | read grep glob bash write | 工作区 + `.sonata/correct/**` | 否 |
 | `pua` | 给当前会话装纪律 | `inject` | 无产物；唯一效果是下一步的行动质量 | 无 | 无 | 否 |
 
 `status` / `cancel` 是 `local`，没有 persona。
@@ -31,7 +32,7 @@
 把全库 `sonata-*` 的提及画成有向图，只有一条链和一个死引用：
 
 ```text
-product ──→ spec ──→ caption ──→ review / simplify / scrub（作为可派发的 slice）
+product ──→ spec ──→ plan ──→ caption ──→ review / simplify / scrub（作为可派发的 slice）
    │
    └──→ audit（作为"现状"输入）
 
@@ -69,7 +70,7 @@ spec ──→ product（高度不同，明确不让位）
 
 **挂载**：命令跑起来时，插件把该角色 `SURFACE.skills` 声明的技能注册进**这次运行所属 agent 自己的 scope**（`agent.ctx.skills.register`）。宿主每次 `agent/pre-step` 用 `scope` 读目录，所以下一个模型步就能看到；注册随 agent 的 scope 一起销毁。
 
-**卸载**：同一个会话跑第二条命令时，前一个角色的技能被 dispose 掉再挂新的（`src/command.js` 的 `MOUNTS`，一个 agent 一份）。子 agent 的技能随子 agent 结束而消失。
+**卸载**：同一个会话跑第二条命令时，前一个角色的技能被 dispose 掉再挂新的（`sdk/integration/session-command.mjs` 的 `MOUNTS`，一个 agent 一份）。子 agent 的技能随子 agent 结束而消失。
 
 **退化**：宿主没有 `ctx.skills`（老版本或精简装配）时，不静默失败——回执里附一行技能目录路径，人格里也写了"目录里没有就直接读 `skills/<name>/SKILL.md`"。
 
@@ -101,7 +102,7 @@ spec ──→ product（高度不同，明确不让位）
 
 - `agents/product` 的 `SURFACE.skills` 曾声明 `ui-design`——那是宿主的用户级技能，本仓库不发布它，所以挂载必然落空。已改为 `[]`，并让"设计类技能"留在 persona 的建议里。
 - `agents/review/references/evidence.md` 的 `/sonata-interrogate` 改成 `/sonata-caption` 派三个专家，并说明"攻击者立场"由本角色给，树由循环给。
-- `agents/product/AGENT.md` 里"批准后下一条命令是 caption"与新的 Handoff 段重复，删掉了重复的一句，路由细节下沉到 `references/plan-and-batches.md`。
+- `agents/product/AGENT.md` 里"批准后下一条命令是 caption"与新的 Handoff 段重复；现在的路由细节在 `agents/product/references/ranking.md` 与 `agents/plan/references/batches.md`。
 
 ## 四、加一个新技能（四步）
 
