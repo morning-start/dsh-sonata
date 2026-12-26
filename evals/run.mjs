@@ -2505,6 +2505,47 @@ await testAsync('plan: a failing plan-mode service falls back without losing the
   rmSync(store, { recursive: true, force: true })
 })
 
+await testAsync('plan: asks the preset registry for plan mode before the scope fallbacks', async () => {
+  const store = join(ROOT, 'tmp', 'plan-mode-scope-journal')
+  rmSync(store, { recursive: true, force: true })
+  const calls = []
+  const registered = []
+  apply({
+    effect: () => () => {},
+    get: (name) => {
+      if (name === 'agentPresets') {
+        return {
+          serviceFor: (_agent, key) => (key === 'planMode'
+            ? { set: () => { calls.push('preset-on'); return 'committed' } }
+            : undefined),
+        }
+      }
+      if (name === 'planMode') return { set: () => { calls.push('host'); return 'committed' } }
+      return undefined
+    },
+    on: () => () => {},
+    commands: { register: (definition) => registered.push(definition) },
+  }, { reportDirectory: store })
+  const definition = registered.find((entry) => entry.name === 'sonata-plan')
+  const steered = []
+  const agent = {
+    id: 'a1',
+    session: { id: 'session-plan-mode-scope', header: { cwd: 'C:\\work\\demo' } },
+    ctx: {
+      get: (name) => (name === 'planMode'
+        ? { set: (_agent, active) => { calls.push(active ? 'agent-on' : 'agent-off'); return 'committed' } }
+        : undefined),
+    },
+    steer: (message) => steered.push(message),
+  }
+
+  await definition.handler({ agent, rawInput: 'review-mark' })
+
+  assertEqual(calls.join(','), 'preset-on', 'the preset service wins and is asked for plan mode')
+  assert(steered[0].content[0].text.includes('Native plan mode'), 'the native review path is used')
+  rmSync(store, { recursive: true, force: true })
+})
+
 await testAsync('paths: a command creates .sonata/.gitignore before its first artifact', async () => {
   const project = join(ROOT, 'tmp', 'sonata-ignore')
   rmSync(project, { recursive: true, force: true })

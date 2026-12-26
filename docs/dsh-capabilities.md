@@ -117,13 +117,14 @@
 | 事实 | 出处 |
 | --- | --- |
 | 服务键 `planMode`（`PlanModeController`，`static inject = ['tools','systemPrompt','sessionProjections','agents']`）；可选包，agent loop 不依赖它 | `dsh-plan-mode/src/index.ts:178-180`、`docs/subsystems/plan.md:5` |
+| **Web profile 会在 Host 根禁用 plan-mode**，由 agent preset 在隔离组里挂载；该组的服务不会沿 `agent.ctx` 的普通查找暴露给 Host 插件，要用 `ctx.get('agentPresets').serviceFor(agent, 'planMode')` 显式取（`agent.ctx.get` 与根 `ctx.get` 只作为非隔离组合的回落） | `dsh-web-app/cordis.patch.yml:661-662`、`dsh-web-app/presets/standard.patch.yml:48-55`、`dsh-agent-preset-registry/src/index.ts:371-379`、同包 `README.zh.md:58` |
 | `get(agent)` → `{ active, pending? }`：`active` 是已落日志的状态，`pending` 是下一次被接受的 pre-step 才会写入的选择；`set(agent, active)` 返回 `committed / queued / cancelled / noop`，无 open turn 立即追加 `plan/mode`，open turn 内排队到下一次 pre-step | `src/index.ts:457-502`、`docs/subsystems/plan.md:11-17` |
 | 激活时注册 `plan:policy` 系统段（部署方配置的 `section`，对模型是软指导）与 `plan:status`；**plan 模式不限制任何工具**，沙盒与审批仍由别的机制管 | `src/index.ts:202-229`、`README.md:12, 187` |
 | 默认部署（`dsh-base`）的 `section` 明确：plan 模式期间只读探索，不写文件/不改配置/不提交；不要用 `todo_write` 追踪规划阶段；准备好后 `exit_plan_mode` 必须是那一轮**唯一且最后**的工具调用 | `dsh-base/cordis.patch.yml:357-371` |
 | 命令 `/plan [off|message]`：空或带消息进入 plan 模式并把消息 `steer` 成下一条用户消息；`off` 离开；需要 commands 服务 | `src/index.ts:264-310` |
 | `exit_plan_mode` 工具：plan 激活后按 agent 逐步披露；要求 plan 是 `#` 标题开头的 markdown；通过 `ctx.userQuestions.ask` 弹出 Approve / Keep planning；批准返回 `{ approved: true }` 并在下一次 pre-step 退出 plan 模式，**工具结果文案写「carry out the plan from your next step」**；Keep planning 抛 `PLAN_REVISION_REQUESTED`；子代理不能打开评审；无 userQuestions 时 fail closed | `src/index.ts:312-421`、`docs/subsystems/plan.md:31-35`、`README.md:180-191` |
 
-**本插件**：`/sonata-plan` 用 `ctx.get('planMode')?.set(agent, true)` 选中 host plan 模式（`index.js` 的 `enterPlanMode`，经 SDK 的 `beforeInject` 在文本投递前调用），让方案评审用 DSH 自带的 `exit_plan_mode` UI；host 没有该服务或调用失败时退回自己的审批行，命令仍成功。**它是规划，不是执行：** plan 模式本身只是软指导，`exit_plan_mode` 批准后的 "carry out" 只属于 DSH 默认 plan 模式；`agents/plan` 明文要求批准后只写 `Approved: yes` 并交接 `/sonata-caption`，不写代码、不跑门禁，所有执行留在 caption。
+**本插件**：`/sonata-plan` 先用 `ctx.get('agentPresets')?.serviceFor(agent, 'planMode')` 取 preset 里的 plan 模式，再回落到 `agent.ctx.get('planMode')` / 根 `ctx.get('planMode')`，用它的 `set(agent, true)` 选中 plan 模式（`index.js` 的 `enterPlanMode`，经 SDK 的 `beforeInject` 在文本投递前调用），让方案评审用 DSH 自带的 `exit_plan_mode` UI；host 没有该服务或调用失败时退回自己的审批行，命令仍成功。**它是规划，不是执行：** plan 模式本身只是软指导，`exit_plan_mode` 批准后的 "carry out" 只属于 DSH 默认 plan 模式；`agents/plan` 明文要求批准后只写 `Approved: yes` 并交接 `/sonata-caption`，不写代码、不跑门禁，所有执行留在 caption。
 
 ### `ctx.systemPrompt`（`dsh-system-prompt`）
 

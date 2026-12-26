@@ -142,7 +142,7 @@ node examples/standalone-kit/run.mjs
 
 ## 验证
 
-- `node evals/run.mjs`：222 项全绿（原有行为断言全部保留 + SDK 断言）。
+- `node evals/run.mjs`：223 项全绿（原有行为断言全部保留 + SDK 断言）。
 - SDK 断言覆盖：契约校验与默认值、pack 重名拒绝、`checkCommandPack` 的 persona 文件检查、import 边界、SDK 里无内置命令/persona、内置入口 dogfooding、第三方 pack 接入、kit flow 的 `submitted > running > finished`、独立示例在普通 Node 跑通。
 - 原有行为测试（命令回执、作用域、隔离运行、技能挂载、生命周期、journal、报告渲染）在拆分后未改动语义，全部通过。
 - 本轮**未在真宿主重跑**命令；SDK 拆分没有改命令名、参数或交付契约。下次发版前按 [AGENTS.md](../AGENTS.md) 的宿主升级/验证流程在沙盒里补一次命令级真宿主验证。

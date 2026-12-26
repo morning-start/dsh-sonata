@@ -4,7 +4,7 @@
 
 **`/sonata-plan` 接入 DSH 自带的 plan 模式；仍然是只规划、不执行。**
 
-- **打开宿主 plan 模式。** 宿主提供 `ctx.planMode` 时，`/sonata-plan` 在注入协议前调用 `planMode.set(agent, true)`，复用 DSH 的 `/plan` 状态、`plan:policy` 与 `exit_plan_mode` 评审 UI（Approve / Keep planning）；宿主没有该服务或调用失败时退回命令自己的审批行，命令仍成功并完整投递协议。
+- **打开宿主 plan 模式。** 宿主提供 plan 模式时，`/sonata-plan` 在注入协议前先用 `ctx.get('agentPresets')?.serviceFor(agent, 'planMode')` 取 Web profile preset 隔离组里的 `planMode`，再回落 `agent.ctx` / 根 `ctx`，调用 `planMode.set(agent, true)`，复用 DSH 的 `/plan` 状态、`plan:policy` 与 `exit_plan_mode` 评审 UI（Approve / Keep planning）；宿主没有该服务或调用失败时退回命令自己的审批行，命令仍成功并完整投递协议。
 - **SDK 增加 `beforeInject` 钩子。** `inject` 命令的文本落消息前可以异步准备宿主状态；返回值 `prepared` 传给 `buildText` 与 `receipt`，钩子抛错不阻塞投递。契约文档、SDK 文档与测试同步。
 - **明确只规划、不执行。** 原生 plan 模式期间按宿主 policy 只读探索、不写文件，方案用 `exit_plan_mode` 提交评审；`exit_plan_mode` 批准后的 “carry out the plan” 是 DSH 默认 plan 模式的文案，`/sonata-plan` 在注入文本与 `agents/plan` persona 里都明确覆盖它：批准只结束规划命令，随后才把批准的方案写到 `.sonata/plan/<slug>.md`（`- Approved: yes`），给出指向 `/sonata-caption` 的单条 handoff 后停止，不写代码、不跑门禁，所有执行留在 `/sonata-caption`。
 - **文档与能力清单。** `docs/dsh-capabilities.md` 补 `ctx.planMode` 一节（API、状态、`exit_plan_mode` 行为与出处），README、AGENTS、service-standard、command-lifecycle、agents-overview 同步；版本 1.4.0 → 1.5.0。

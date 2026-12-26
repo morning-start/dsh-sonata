@@ -168,7 +168,21 @@ export function apply(ctx, config = {}) {
    */
   const enterPlanMode = (agent) => {
     try {
-      const planMode = typeof ctx.get === 'function' ? ctx.get('planMode') : undefined
+      // Web profiles disable the host-level plan-mode row and mount it in the
+      // agent preset's isolated group. Ordinary ctx.get(agent.ctx) still reads
+      // the Host realm, so ask the preset registry explicitly; non-isolated
+      // hosts fall back to the agent scope and then the root context.
+      const lookup = (scope, name) => {
+        try {
+          return typeof scope?.get === 'function' ? scope.get(name) : undefined
+        } catch {
+          return undefined
+        }
+      }
+      const presets = lookup(ctx, 'agentPresets')
+      const planMode = presets?.serviceFor?.(agent, 'planMode')
+        ?? lookup(agent?.ctx, 'planMode')
+        ?? lookup(ctx, 'planMode')
       if (typeof planMode?.set !== 'function') return { available: false }
       return { available: true, outcome: planMode.set(agent, true) }
     } catch (error) {
