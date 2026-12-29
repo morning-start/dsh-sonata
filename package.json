@@ -1,6 +1,6 @@
 {
   "name": "@morning-start/dsh-sonata",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "private": false,
   "publishConfig": {
     "access": "public",
@@ -30,10 +30,6 @@
   ],
   "exports": {
     ".": "./index.js",
-    "./contract": "./sdk/contract/index.mjs",
-    "./kit": "./sdk/kit/index.mjs",
-    "./integration": "./sdk/integration/index.mjs",
-    "./testing": "./sdk/testing/index.mjs",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
@@ -44,7 +40,6 @@
     "sdk",
     "agents",
     "shared",
-    "examples",
     "cordis.patch.yml",
     "locale",
     "icon.svg",

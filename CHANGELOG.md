@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.2 — 2026-12-29
+
+- **只发插件，SDK 暂不对外。** `package.json` 的 `exports` 去掉 `./contract` / `./kit` / `./integration` / `./testing`，`examples/` 不再进 npm 包；`sdk/` 仍作为内部核心层随插件发布（`index.js` 运行时依赖），两层边界与测试保留。README、docs/SDK.md、AGENTS 同步说明；以后需要时再以子路径导出 SDK。
+
 ## 1.5.1 — 2026-12-29
 
 **`/sonata-plan` 的 plan 模式收尾：入口只留一条消息，结束自动退出。**

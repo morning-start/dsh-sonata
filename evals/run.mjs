@@ -56,9 +56,9 @@ import {
   loadPersona,
   validateCommandPack,
   validateCommandSpec,
-} from '@morning-start/dsh-sonata/kit'
-import { connectCommandPack } from '@morning-start/dsh-sonata/integration'
-import { checkCommandPack, createFakeAgent, createMemoryJournal } from '@morning-start/dsh-sonata/testing'
+} from '../sdk/kit/index.mjs'
+import { connectCommandPack } from '../sdk/integration/index.mjs'
+import { checkCommandPack, createFakeAgent, createMemoryJournal } from '../sdk/testing/index.mjs'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const verbose = process.argv.includes('--verbose')
@@ -209,6 +209,16 @@ test('every declared file and export exists', () => {
   for (const locale of ['zh', 'en']) {
     assert(exists(`locale/${locale}.json`), `locale/${locale}.json missing`)
   }
+})
+
+test('the published surface is the plugin only; the SDK layer stays internal', () => {
+  const pkg = JSON.parse(read('package.json'))
+  for (const key of ['./contract', './kit', './integration', './testing']) {
+    assert(!(key in pkg.exports), `${key} must not be a public export while the SDK is internal`)
+  }
+  assertEqual(pkg.exports['.'], './index.js', 'the plugin entry is the only public entry')
+  assert(pkg.files.includes('sdk'), 'sdk/ still ships: the plugin imports it at runtime')
+  assert(!pkg.files.includes('examples'), 'the SDK example stays out of the published package')
 })
 
 test('bundle patch inserts this package', () => {

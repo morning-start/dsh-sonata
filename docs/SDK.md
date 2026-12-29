@@ -1,6 +1,8 @@
-# SDK：独立半（kit）+ 接入半（integration）
+# 两层结构：核心层（sdk/）与产品层
 
-这份文档回答：这个插件对外提供什么 SDK、什么放进 SDK、什么留在产品层，以及两边怎么互不越界。实现与测试是唯一事实来源；文档只负责解释取舍。
+> **当前状态：只发插件，SDK 暂不对外发布。** `package.json` 只导出插件入口 `"."`；`./contract`、`./kit`、`./integration`、`./testing` 不是公开子路径。下面说的「SDK」是仓库内 `sdk/` 这一层的名字——两层结构与 import 边界保留，以后需要时再把它作为 SDK 对外发布。
+
+这份文档回答：核心层（`sdk/`）与产品层各放什么、怎么互不越界，以及将来对外提供 SDK 时它提供什么。实现与测试是唯一事实来源；文档只负责解释取舍。
 
 ## 两个目标
 
@@ -48,6 +50,8 @@ sdk/testing ──> sdk/contract
 以上由 [`evals/run.mjs`](../evals/run.mjs) 的 import 边界测试守着；另有一条测试断言 SDK 目录里不出现任何内置命令名，也没有 `AGENT.md`。
 
 ## 目标 A：第三方怎么接
+
+（以下 `@morning-start/dsh-sonata/...` 的 import 是**将来发布 SDK 时的目标形状**；当前包未导出这些子路径，仓库内测试与示例直接 import `sdk/.../index.mjs`。）
 
 ```js
 import { loadPersona } from '@morning-start/dsh-sonata/kit'
@@ -123,7 +127,7 @@ const text = await flow.execute(agent, task, signal, 'en', (key) => key, 'exampl
 node examples/standalone-kit/run.mjs
 ```
 
-它只 import `@morning-start/dsh-sonata/kit` 与 `/testing`，在临时目录里跑完「声明 → 契约校验 → resolveTask → prepare → execute → 读 journal」并输出 JSON（含 `"dshLoaded": false`）。测试会 spawn 这个脚本并断言 `submitted > running > finished` 与报告渲染结果。
+它只 import 仓库内的 `sdk/kit/index.mjs` 与 `sdk/testing/index.mjs`，在临时目录里跑完「声明 → 契约校验 → resolveTask → prepare → execute → 读 journal」并输出 JSON（含 `"dshLoaded": false`）。测试会 spawn 这个脚本并断言 `submitted > running > finished` 与报告渲染结果。
 
 ## 官方实现吃自己的狗粮
 
@@ -142,7 +146,7 @@ node examples/standalone-kit/run.mjs
 
 ## 验证
 
-- `node evals/run.mjs`：223 项全绿（原有行为断言全部保留 + SDK 断言）。
+- `node evals/run.mjs`：226 项全绿（原有行为断言全部保留 + 核心层断言）。
 - SDK 断言覆盖：契约校验与默认值、pack 重名拒绝、`checkCommandPack` 的 persona 文件检查、import 边界、SDK 里无内置命令/persona、内置入口 dogfooding、第三方 pack 接入、kit flow 的 `submitted > running > finished`、独立示例在普通 Node 跑通。
 - 原有行为测试（命令回执、作用域、隔离运行、技能挂载、生命周期、journal、报告渲染）在拆分后未改动语义，全部通过。
 - 本轮**未在真宿主重跑**命令；SDK 拆分没有改命令名、参数或交付契约。下次发版前按 [AGENTS.md](../AGENTS.md) 的宿主升级/验证流程在沙盒里补一次命令级真宿主验证。

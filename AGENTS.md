@@ -48,8 +48,8 @@
 | --- | --- | --- |
 | `index.js` | 命令声明（每条一份 spec）、配置校验、persona 装载 | 宿主 |
 | `src/` | 产品层运行时：内置流程（caption / spec / merge / product / pua / spec-check / surface）与产品文案表；纯能力（scope / 报告 / 门禁 / journal / 交付 / 身份 / 生命周期 / 命令外壳 / 隔离运行）是 `sdk/` 的兼容 shim | `index.js`、测试 |
-| `sdk/` | **SDK**：`contract/` 命令契约与校验；`kit/` 不经宿主的独立半；`integration/` DSH 接入半；`testing/` 内存 journal / fake agent / conformance。边界见 [docs/SDK.md](docs/SDK.md) | `index.js`、第三方插件、测试（**进 npm 包**） |
-| `examples/` | 不装宿主也能跑的独立示例（`standalone-kit/run.mjs`） | 第三方、维护者（**进 npm 包**） |
+| `sdk/` | **核心层**（两层结构的内层，暂不作为公开 SDK 发布）：`contract/` 命令契约与校验；`kit/` 不经宿主的独立半；`integration/` DSH 接入半；`testing/` 内存 journal / fake agent / conformance。边界见 [docs/SDK.md](docs/SDK.md) | `index.js`、测试（随插件**进 npm 包**，但 `package.json` 不导出子路径） |
+| `examples/` | 不装宿主也能跑的独立示例（`standalone-kit/run.mjs`），是核心层自检 | 维护者（**不进 npm 包**） |
 | `agents/<role>/AGENT.md` | 常驻 persona，注入子 agent 的 system prompt | 子 agent |
 | `agents/<role>/references/` | 深度材料，按需读 | 子 agent |
 | `agents/<role>/examples/` | 合格/不合格的样例 | 子 agent |
@@ -62,7 +62,7 @@
 | `docs/command-lifecycle.md` | **命令生命周期契约**：shape、family、state、迁移与取消规则、命令对照表 | 维护者（**不进 npm 包**） |
 | `docs/service-standard.md` | 「命令即服务」的判据：每条命令的服务体、产物、状态来源、退化路径 | 维护者（**不进 npm 包**） |
 | `docs/responsibility.md` | 职责边界：哪项能力调宿主、插件只管触发与状态、什么情况下才允许自己实现 | 维护者（**不进 npm 包**） |
-| `docs/SDK.md` | **SDK 边界**：独立半 kit / 接入半 integration / testing 的归属与 import 方向、两个目标怎么用、什么不进 SDK、官方实现的 dogfooding | 维护者、第三方（**不进 npm 包**） |
+| `docs/SDK.md` | **两层边界**：核心层 sdk/（contract / kit / integration / testing）与产品层的归属、import 方向、什么不进核心层、官方实现的 dogfooding；当前只发插件，SDK 暂不对外 | 维护者（**不进 npm 包**） |
 | `tmp/` | 一次性产物，已 gitignore | 无 |
 
 插件详情页回落到 `README.md`：宿主渲染详情文档时不支持图片，单图文档只会显示成一行 alt 文字，所以不要声明 `meta.detail`。
@@ -91,7 +91,7 @@
 
 **11. 会改文件的命令都走「方案 → 动手」。** 先把要改的写成方案（改什么、改哪、为什么、怎么证明），再动手。两步可以在同一轮里完成，但**顺序不能颠倒**，而且方案必须落盘——review 的 findings、simplify/scrub 的 plan、caption 的台账，不是脑子里的计划。只读命令止于方案（audit 不碰文件；product / plan 只写各自的 `.sonata/` 方案文档），status/cancel 没有方案。
 
-**12. SDK 边界由测试守着。** `sdk/contract/` 与 `sdk/kit/` 不得 import 宿主、产品模块或第三方包（只能用 `node:` 与包内相对路径）；`sdk/integration/` 只 import kit/contract；官方实现只走公开入口（`sdk/kit/index.mjs`、`sdk/contract/index.mjs`、`sdk/integration/index.mjs`）。内置实现与第三方实现必须共用 `defineCommand` / `defineCommandPack` / `connectCommandPack` 与 `createCommandFlow`，不要为某个内置命令在 SDK 里加分支或塞内置 persona/文案。边界与归属见 [docs/SDK.md](docs/SDK.md)。
+**12. 两层边界由测试守着；当前只发插件，SDK 暂不对外。** `sdk/contract/` 与 `sdk/kit/` 不得 import 宿主、产品模块或第三方包（只能用 `node:` 与包内相对路径）；`sdk/integration/` 只 import kit/contract；官方实现只走公开入口（`sdk/kit/index.mjs`、`sdk/contract/index.mjs`、`sdk/integration/index.mjs`）。内置实现与未来第三方实现必须共用 `defineCommand` / `defineCommandPack` / `connectCommandPack` 与 `createCommandFlow`，不要为某个内置命令在核心层加分支或塞内置 persona/文案。`package.json` 的 `exports` 只保留插件入口 `"."` 与宿主需要的元数据路径，**不要导出 `./contract` / `./kit` / `./integration` / `./testing`**；以后要发 SDK 再加。`sdk/` 仍随插件进 npm 包（`index.js` 运行时 import 它），`examples/` 不进包。边界与归属见 [docs/SDK.md](docs/SDK.md)。
 
 ## 新能力的流程
 

@@ -564,36 +564,16 @@ agents/pua/
 
 表里「skill 每轮都要付名称+描述」这条对**角色技能**不成立：不跑那条命令，它就一次也没注册过。代价是它只在被挂载的那个 agent 里可用。
 
-## 作为 SDK 使用
+## 两层结构：先发插件，SDK 暂不对外发布
 
-这个包同时是一个 SDK：**独立半**不装 DSH 也能在普通 Node 里跑，**接入半**用一小段注册把第三方命令接到和内置命令相同的会话外壳上。
+这个包现在**只作为插件发布**：`package.json` 的 `exports` 只暴露插件入口 `"."`（`index.js`），不导出 `./contract` / `./kit` / `./integration` / `./testing`。安装到 DSH 只需要 bundle 入口，不需要 import 任何 SDK 子路径。
 
-```js
-import { loadPersona } from '@morning-start/dsh-sonata/kit'
-import { connectCommandPack, defineCommandPack } from '@morning-start/dsh-sonata/integration'
+内部仍然按两层组织，边界不拆：
 
-export function apply(ctx) {
-  connectCommandPack(ctx, defineCommandPack({
-    id: 'my-plugin',
-    sourceKind: 'my-plugin',
-    commands: [{
-      name: 'my-review',
-      kind: 'task',
-      description: 'My review command',
-      persona: loadPersona('/abs/path/to/my-role'),
-      structured: true,
-    }],
-  }))
-}
-```
+- **核心层 `sdk/`**：`contract/`（命令声明与校验）、`kit/`（不依赖宿主的独立半：生命周期、范围、报告、门禁、journal、交付、i18n 引擎、persona 读取、命令流程）、`integration/`（DSH 接入半：`connectCommandPack`、`SessionCommand`、`createDshHost` 等）、`testing/`（内存 journal / fake agent / conformance）。`sdk/contract/` 与 `sdk/kit/` 不 import 宿主或产品模块，`sdk/integration/` 只 import kit/contract——测试守着这些 import 边界。
+- **产品层**：`src/` 的内置流程与文案、`agents/` 的 persona、`index.js` 的 14 条命令声明。内置命令与未来第三方命令共用同一份 `defineCommand` / `defineCommandPack` / `connectCommandPack` 与 `createCommandFlow`，不为某个内置命令在核心层加分支。
 
-不接宿主时，`kit` 里的契约校验、scope 解析、报告解析渲染、门禁、journal、生命周期与命令流程可直接注入端口使用：
-
-```text
-node examples/standalone-kit/run.mjs
-```
-
-它只 import `@morning-start/dsh-sonata/kit` 与 `/testing`，在普通 Node 里跑完声明 → 校验 → 准备 → 执行 → 读 journal。分层、import 方向、什么不进 SDK、内置实现怎么吃自己的狗粮，见 [docs/SDK.md](docs/SDK.md)。
+`examples/standalone-kit/run.mjs` 仍留在仓库里作为核心层自检（不进 npm 包）：用普通 Node 跑完声明 → 校验 → 准备 → 执行 → 读 journal。完整的分层与边界说明见 [docs/SDK.md](docs/SDK.md)。**以后需要对外提供 SDK 时**，再把 `./contract`、`./kit`、`./integration`、`./testing` 作为子路径导出并承诺版本；现在不把这些当作公开 API。
 
 ## 配置
 

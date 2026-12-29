@@ -22,8 +22,8 @@ import {
   defineCommandPack,
   loadPersona,
   scopeLabel,
-} from '@morning-start/dsh-sonata/kit'
-import { checkCommandPack, createFakeAgent, createMemoryJournal } from '@morning-start/dsh-sonata/testing'
+} from '../../sdk/kit/index.mjs'
+import { checkCommandPack, createFakeAgent, createMemoryJournal } from '../../sdk/testing/index.mjs'
 
 const workspace = mkdtempSync(join(tmpdir(), 'sonata-kit-example-'))
 const personaDirectory = join(workspace, 'persona')
