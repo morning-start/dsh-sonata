@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.1 — 2026-12-29
+
+**`/sonata-plan` 的 plan 模式收尾：入口只留一条消息，结束自动退出。**
+
+- **去掉 plan 模式自带的切换通知。** `planMode.set(agent, true)` 在 committed 时会 `agent.inject` 一条「The user switched this session to plan mode.」的 `plan-mode` notice；Web 把它和协议消息都显示成「收到执行请求」，`/sonata-plan` 一次出现两张卡。现在从 `agent.inbox.nextStep` 里按 `source.kind === 'plan-mode'` remove 掉这条，只留协议消息。
+- **回合结束自动退出 plan 模式。** `exit_plan_mode` 批准本来会退出；但模型因缺 spec 停下、评审被 dismiss、回合被 abort 等结束时 `plan/mode` 仍是 active，下一轮还背着只读的 plan policy（真宿主里 `/sonata-spec` 因此写不了文件）。`enterPlanMode` 现在在 `agent/turn-stopping` 上挂一次守卫：若模式仍 active 就 `agent.session.append('plan/mode', { active: false })` 当场关掉——try/finally 的 finally。
+- `docs/dsh-capabilities.md` 补 `planMode.set` 的 narration、`agent.inbox.nextStep`/`remove`、`agent/turn-stopping` 与 `session.append('plan/mode')` 的契约；测试覆盖这两条行为。
+- **仓库改名：** GitHub 仓库 `morning-start/sonata` → `morning-start/dsh-sonata`（旧地址自动重定向）；`package.json` 的 `repository.url`、`docs/identity.md` 与本地 `origin` 同步。
+- **文档重写：** README 与 AGENTS 重写；README 增加三张 Mermaid 流程图（方案 → 动手、product → spec → plan → caption 接力、角色交接路由），用法统一用 `sonata-xxx --arg scope` 记法。
+
 ## 1.5.0 — 2026-12-26
 
 **`/sonata-plan` 接入 DSH 自带的 plan 模式；仍然是只规划、不执行。**

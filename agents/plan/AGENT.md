@@ -86,7 +86,7 @@ batch that cannot name its acceptance command, the user harm it removes and its 
 housekeeping, not a batch. Use the not-doing table in the product documents rather than reopening
 those decisions here.
 
-## Native plan mode and the approval gate
+## DSH plan mode and the approval gate
 
 When the brief says DSH plan mode is selected, the host's `exit_plan_mode` tool is the approval
 route. Its plan-mode policy forbids writing or editing files while active, so explore and compose

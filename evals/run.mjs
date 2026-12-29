@@ -332,7 +332,7 @@ const ROLES = {
     'When not to use',
     'What you read first',
     'The plan document',
-    'Native plan mode and the approval gate',
+    'DSH plan mode and the approval gate',
     'Batches and gates',
     'Models and ports',
     'Output contract',
@@ -2383,7 +2383,9 @@ function commandDefinition(commandName, config = {}, services = {}) {
 }
 
 await testAsync('plan: the plan directory is named and configurable', async () => {
-  const definition = planDefinition()
+  const store = join(ROOT, 'tmp', 'plan-path-journal')
+  rmSync(store, { recursive: true, force: true })
+  const definition = planDefinition({ reportDirectory: store })
   const steered = []
   const agent = {
     id: 'a1',
@@ -2403,11 +2405,11 @@ await testAsync('plan: the plan directory is named and configurable', async () =
   assert(!text.includes('Native plan mode'), 'no plan mode is claimed when the service is absent')
   assertUserMessage(steered[0], 'plan steer')
 
-  const relative = planDefinition({ planDirectory: 'notes/plan' })
+  const relative = planDefinition({ reportDirectory: store, planDirectory: 'notes/plan' })
   const relativeResult = await relative.handler({ agent, rawInput: 'x' })
   assert(relativeResult.text.includes(join('C:\\work\\demo', 'notes', 'plan')), 'a relative planDirectory resolves against the project')
 
-  const absolute = planDefinition({ planDirectory: 'D:\\plan' })
+  const absolute = planDefinition({ reportDirectory: store, planDirectory: 'D:\\plan' })
   const fixed = await absolute.handler({ agent, rawInput: 'x' })
   assert(fixed.text.includes('D:\\plan'), 'an absolute planDirectory is used as is')
 
@@ -2418,6 +2420,7 @@ await testAsync('plan: the plan directory is named and configurable', async () =
     failed = /planDirectory/.test(String(error?.message))
   }
   assert(failed, 'an empty planDirectory fails at load')
+  rmSync(store, { recursive: true, force: true })
 })
 
 await testAsync('plan: a second run adds the task, not a second protocol', async () => {
@@ -2480,6 +2483,90 @@ await testAsync('plan: selects DSH plan mode and keeps approval plan-only', asyn
   assert(result.text.includes('DSH plan'), 'the receipt names the host plan mode')
   assertUserMessage(steered[0], 'plan-mode steer')
 
+  rmSync(store, { recursive: true, force: true })
+})
+
+await testAsync('plan: drops the plan-mode narration so only the protocol message is delivered', async () => {
+  const store = join(ROOT, 'tmp', 'plan-mode-notice-journal')
+  rmSync(store, { recursive: true, force: true })
+  const inbox = {
+    nextStep: [],
+    remove(id) {
+      const at = this.nextStep.findIndex((entry) => entry.id === id)
+      if (at < 0) return false
+      this.nextStep.splice(at, 1)
+      return true
+    },
+  }
+  const registered = []
+  apply({
+    effect: () => () => {},
+    get: (name) => (name === 'planMode'
+      ? {
+        set: () => {
+          inbox.nextStep.push({
+            id: 'plan-mode-notice',
+            role: 'user',
+            content: [{ type: 'text', text: 'The user switched this session to plan mode.' }],
+            source: { kind: 'plan-mode', form: 'notice' },
+          })
+          return 'committed'
+        },
+        get: () => ({ active: true }),
+      }
+      : undefined),
+    on: () => () => {},
+    commands: { register: (definition) => registered.push(definition) },
+  }, { reportDirectory: store })
+  const definition = registered.find((entry) => entry.name === 'sonata-plan')
+  const steered = []
+  const agent = {
+    id: 'a1',
+    session: { id: 'session-plan-mode-notice', header: { cwd: 'C:\\work\\demo' } },
+    inbox,
+    steer: (message) => steered.push(message),
+  }
+
+  await definition.handler({ agent, rawInput: 'review-mark' })
+
+  assertEqual(steered.length, 1, 'the protocol is the only message sent')
+  assertEqual(inbox.nextStep.length, 0, 'the host plan-mode narration is dropped from the inbox')
+  rmSync(store, { recursive: true, force: true })
+})
+
+await testAsync('plan: leaves plan mode when the planning turn ends without an approved exit', async () => {
+  const store = join(ROOT, 'tmp', 'plan-mode-exit-journal')
+  rmSync(store, { recursive: true, force: true })
+  const handlers = {}
+  const appended = []
+  const registered = []
+  apply({
+    effect: () => () => {},
+    get: (name) => (name === 'planMode'
+      ? { set: () => 'committed', get: () => ({ active: true }) }
+      : undefined),
+    on: () => () => {},
+    commands: { register: (definition) => registered.push(definition) },
+  }, { reportDirectory: store })
+  const definition = registered.find((entry) => entry.name === 'sonata-plan')
+  const agent = {
+    id: 'a1',
+    session: {
+      id: 'session-plan-mode-exit',
+      header: { cwd: 'C:\\work\\demo' },
+      append: (type, data) => appended.push([type, data]),
+    },
+    ctx: { on: (name, fn) => { handlers[name] = fn; return () => {} } },
+    steer: () => {},
+  }
+
+  await definition.handler({ agent, rawInput: 'review-mark' })
+
+  assertEqual(typeof handlers['agent/turn-stopping'], 'function', 'a turn-stopping guard is armed')
+  handlers['agent/turn-stopping']({ agent, turn: 1 })
+  assertDeepEqual(appended, [['plan/mode', { active: false }]], 'the turn boundary writes plan mode off')
+  handlers['agent/turn-stopping']({ agent, turn: 2 })
+  assertEqual(appended.length, 1, 'the guard fires once')
   rmSync(store, { recursive: true, force: true })
 })
 

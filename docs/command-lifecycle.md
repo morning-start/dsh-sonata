@@ -92,7 +92,7 @@ shape 是**文档事实**（记在命令表与本节），不写进代码；fami
 | `/sonata-pua` | `once` | `inject` | `protocol` | `installed` |
 | `/sonata-spec` | `dialogue` | `inject` | `protocol` | `installed` |
 | `/sonata-product` | `dialogue` | `inject` | `protocol` | `installed` |
-| `/sonata-plan` | `dialogue` | `inject` | `protocol` | `installed`；宿主有可选 `ctx.planMode` 时同时选中 plan 模式（`plan/mode` 另由宿主记录，不是 journal state） |
+| `/sonata-plan` | `dialogue` | `inject` | `protocol` | `installed`；宿主有可选 `ctx.planMode` 时同时选中 plan 模式（`plan/mode` 另由宿主记录，不是 journal state；回合结束仍未获批准时由 `agent/turn-stopping` 守卫自动退出） |
 | `/sonata-caption` | `loop` | `inject` | `protocol` | `installed`（进度看台账 `runPhase`）；另把会话的 Team 开关打开（`ctx.agentTeams`），不改变 family/state |
 | `/sonata-correct` | `once` | `inject` | `protocol` | `installed` |
 | `/sonata-status` `/sonata-cancel` | `query` | `local` | `sync` | 无记录，立即回答 |

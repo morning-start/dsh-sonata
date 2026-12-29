@@ -157,6 +157,59 @@ export function apply(ctx, config = {}) {
   }
 
   /**
+   * Drop the notice `planMode.set(agent, true)` leaves in the next-step inbox.
+   *
+   * A committed `set` narrates the switch with its own user message ("The user
+   * switched this session to plan mode.", source kind `plan-mode`). The Web UI
+   * titles that message the same 「收到执行请求」 card as our protocol text, so
+   * `/sonata-plan` would show two of them. The protocol says the mode is on —
+   * take the notice out.
+   */
+  const dropPlanModeNotice = (agent) => {
+    try {
+      const pending = agent?.inbox?.nextStep
+      if (!pending?.length) return
+      for (const message of [...pending]) {
+        if (message?.source?.kind === 'plan-mode') agent.inbox.remove(message.id)
+      }
+    } catch {
+      /* the notice is a courtesy; failing to drop it must not fail the command */
+    }
+  }
+
+  /**
+   * Leave plan mode when the planning turn is about to close with the mode still on.
+   *
+   * `exit_plan_mode` approval turns the mode off by itself; every other ending — the
+   * model stopping because the spec is missing, a dismissed review, an aborted turn —
+   * leaves `plan/mode` active, and the next ordinary turn would keep the read-only plan
+   * policy. This is the command's finally: at the turn boundary write the mode off.
+   */
+  const PLAN_EXIT_WATCH = new WeakMap()
+  const watchPlanExit = (agent, planMode) => {
+    if (typeof agent?.ctx?.on !== 'function' || PLAN_EXIT_WATCH.has(agent)) return
+    let fired = false
+    const dispose = agent.ctx.on('agent/turn-stopping', () => {
+      if (fired) return
+      fired = true
+      PLAN_EXIT_WATCH.delete(agent)
+      try {
+        const state = planMode.get?.(agent)
+        if (state?.active === true) agent.session.append('plan/mode', { active: false })
+        else if (state?.pending === true) planMode.set(agent, false)
+      } catch {
+        /* a turn boundary must never throw because the mode could not be written */
+      }
+      try {
+        if (typeof dispose === 'function') dispose()
+      } catch {
+        /* the scope is already gone */
+      }
+    })
+    PLAN_EXIT_WATCH.set(agent, true)
+  }
+
+  /**
    * Select the host's built-in plan mode for this planning turn.
    *
    * Plan mode is an optional host service: when it is composed, selecting it
@@ -184,7 +237,10 @@ export function apply(ctx, config = {}) {
         ?? lookup(agent?.ctx, 'planMode')
         ?? lookup(ctx, 'planMode')
       if (typeof planMode?.set !== 'function') return { available: false }
-      return { available: true, outcome: planMode.set(agent, true) }
+      const outcome = planMode.set(agent, true)
+      if (outcome === 'committed') dropPlanModeNotice(agent)
+      watchPlanExit(agent, planMode)
+      return { available: true, outcome }
     } catch (error) {
       return { available: false, failed: error instanceof Error ? error.message : String(error) }
     }

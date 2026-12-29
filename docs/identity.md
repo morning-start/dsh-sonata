@@ -33,7 +33,7 @@
 
 - 命令：`/sonata-<乐章名>`；协议同样带前缀（`/sonata-pua`），但在表格里仍标为「调音」，不是乐章。
 - 角色目录：`agents/<role>/` 用短名（review、audit…），与命令名解耦——改名命令不搬迁人格。
-- 包：`@morning-start/dsh-sonata`；仓库：`morning-start/sonata`。
+- 包：`@morning-start/dsh-sonata`；仓库：`morning-start/dsh-sonata`。
 - `SURFACE.skills` 是**硬约束**（1.2.0 起）：角色的技能放在 `agents/<role>/skills/`，命令跑起来时注册进
   那次运行所属 agent 的 scope，换角色或会话结束即卸载；闲置时不在任何会话的技能目录里。见 `docs/agents-overview.md`。
 

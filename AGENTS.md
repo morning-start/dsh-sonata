@@ -1,16 +1,18 @@
 # AGENTS.md
 
-本文件是给在本仓库里工作的 agent 的项目约定。读完它再动手；它描述的流程不是仪式，而是这个插件唯一能证明自己有效的办法。
+本文件是给在本仓库里工作的 agent 的项目约定。**先读完再动手。** 这里的流程不是仪式，而是这个插件唯一能证明自己有效的办法。
 
 ## 这个项目是什么
 
-DeepSeek Harness 插件，提供十四条命令：`/sonata-review`（审查并修复发现的问题，`report` 只出报告）、`/sonata-simplify`（精炼，默认直接改）、`/sonata-scrub`（找密钥、账号、本机路径，默认直接改）、`/sonata-audit`（能力五态审计，只读）、`/sonata-merge`（以分叉点为基线分析一次多人合并，只出方案）、`/sonata-ask`（旁路只读问答，独立子代理，不打断主任务）、`/sonata-spec`（把需求写成规格改动：proposal + delta + design + tasks）、`/sonata-caption`（把难任务装进显式循环，过程落成台账）、`/sonata-product`（场景驱动的需求分析，出文档等人批）、`/sonata-plan`（把已决定的需求规划成实现路径，出批次、门禁与回滚）和 `/sonata-pua`（把「失败换方法、完成要证据」的协议注入当前会话）。三件检查默认把任务交给**当前会话**，加 `sub` 才换成**独立上下文的原生 spawn agent**，加 `report` 只出报告不写盘。
+`@morning-start/dsh-sonata` 是 DeepSeek Harness 插件，提供 14 条 `/sonata-*` 命令：审查修复、精炼、隐私清理、能力审计、合并分析、旁路问答、规格改动、caption 执行循环、需求分析、实现规划、纠错、PUA 注入、状态、取消。
 
-## 每条命令的特性
+三件检查（review / simplify / scrub）与审计（audit）默认把任务交给**当前会话**，加 `sub` 才换成**独立上下文的原生 spawn agent**，加 `report` 只出报告不写盘。`/sonata-caption`、`/sonata-product`、`/sonata-plan`、`/sonata-pua` 不 spawn，只把文本注入当前会话。
 
-十四条命令共用一个外壳（`SessionCommand`），但**不共用同一份契约**。外壳保证的是行为一致：秒回、定范围、失败发说明、写 journal。契约取决于这条命令要解决什么问题——把 caption 的循环套到 review 上，只会多一层空转。
+## 每条命令的契约
 
-下表「生命周期」一栏的四个取值（`once` / `dialogue` / `loop` / `query`）与运行时状态机（family、state、迁移、取消语义）都在 [docs/command-lifecycle.md](docs/command-lifecycle.md) 里定义，代码侧的唯一来源是 `sdk/kit/lifecycle.mjs`（`src/lifecycle.js` 是兼容 shim）。改那一栏或改状态，先改契约。
+14 条命令共用一个外壳（`SessionCommand`），但**不共用同一份契约**。外壳保证的是行为一致：秒回、定范围、失败发说明、写 journal。契约取决于这条命令要解决什么问题——把 caption 的循环套到 review 上，只会多一层空转。
+
+「生命周期」的四个取值（`once` / `dialogue` / `loop` / `query`）与运行时状态机（family、state、迁移、取消语义）定义在 [docs/command-lifecycle.md](docs/command-lifecycle.md)；代码侧唯一来源是 `sdk/kit/lifecycle.mjs`（`src/lifecycle.js` 是兼容 shim）。改这一栏或改状态，先改契约。
 
 | 命令 | 解决什么 | 生命周期 | 契约 | 能不能改文件 |
 | --- | --- | --- | --- | --- |
@@ -33,25 +35,31 @@ DeepSeek Harness 插件，提供十四条命令：`/sonata-review`（审查并�
 
 所以：**不要给一次性命令加循环、加台账、加审核门禁**；也不要因为外壳统一，就以为契约也该统一。新增命令时先回答上表那四列，再决定它属于哪一类。
 
+## 命令之间怎么接力
+
+- **product → spec → plan → caption** 是主链：product 决定「做什么」，spec 决定「什么算做完」，plan 决定「怎么实现」，caption 去做。前一条的产物是后一条的输入，配合走文件与 brief，不靠模型记忆。四条命令都止于各自的高度，只有 caption 执行并记台账。
+- 每个 persona 末尾有一节 `## Handoff`，写只适用于它自己的两三行；格式与完整路由表在 [shared/handoff.md](shared/handoff.md)。**一次只写一行**，`why` 写下一条命令要回答的问题而不是结论，`evidence` 必须可粘贴，**没东西可交就不写**。`pua` 是唯一明写「没有交接」的角色。
+- 交接是给**人**看的下一站，不是自动链式调用：命令由人触发，下一条命令什么时候跑由人决定。
+- 只读命令也可以交接：audit 发现 `fake`/`half`/`broken` → `/sonata-product`；需要的是决定而不是事实 → 交回主会话。
+
 ## 目录契约
 
 | 路径 | 放什么 | 谁读 |
 | --- | --- | --- |
 | `index.js` | 命令声明（每条一份 spec）、配置校验、persona 装载 | 宿主 |
-| `src/command.js` 等 | 兼容 shim：只 `export * from '../sdk/…'`，旧 import 仍可用；`SessionCommand` 实现在 `sdk/integration/session-command.mjs` | `index.js`、测试 |
-| `src/` | 产品层的运行时：内置流程（caption / spec / merge / product / pua / spec-check / surface）与产品文案表；纯能力（scope / 报告 / 门禁 / journal / 交付 / 身份 / 生命周期 / 命令外壳 / 隔离运行）现在是 `sdk/` 的兼容 shim | `index.js`、测试 |
-| `.sonata/` | **命令产物根**：`product/` 需求分析、`plan/` 实现计划、`spec/` 规格树、`caption/` 执行台账、`correct/` 规则表；集中放在项目根的隐藏目录，不再写进 `docs/`（根、子目录名、固定文件名、spec 子目录与写范围全部只在 `src/paths.js` 定义，其他代码只引用）。**本地工作记录，已 gitignore**；会写它的命令开始前自动创建 `.sonata/.gitignore`（内容 `*`，已有不覆盖） | 各命令、维护者（**不进 git，不进 npm 包**） |
-| `sdk/` | **SDK**：`contract/` 命令契约与校验，`kit/` 不经宿主的独立半（生命周期、范围、报告、门禁、journal、交付、i18n 引擎、persona、技能读取、命令流程），`integration/` DSH 接入半，`testing/` 内存 journal / fake agent / conformance。边界与归属见 `docs/SDK.md` | `index.js`、第三方插件、测试（**进 npm 包**） |
+| `src/` | 产品层运行时：内置流程（caption / spec / merge / product / pua / spec-check / surface）与产品文案表；纯能力（scope / 报告 / 门禁 / journal / 交付 / 身份 / 生命周期 / 命令外壳 / 隔离运行）是 `sdk/` 的兼容 shim | `index.js`、测试 |
+| `sdk/` | **SDK**：`contract/` 命令契约与校验；`kit/` 不经宿主的独立半；`integration/` DSH 接入半；`testing/` 内存 journal / fake agent / conformance。边界见 [docs/SDK.md](docs/SDK.md) | `index.js`、第三方插件、测试（**进 npm 包**） |
 | `examples/` | 不装宿主也能跑的独立示例（`standalone-kit/run.mjs`） | 第三方、维护者（**进 npm 包**） |
 | `agents/<role>/AGENT.md` | 常驻 persona，注入子 agent 的 system prompt | 子 agent |
-| `agents/<role>/references/` | 深度材料，子 agent 按需读 | 子 agent |
+| `agents/<role>/references/` | 深度材料，按需读 | 子 agent |
 | `agents/<role>/examples/` | 合格/不合格的样例 | 子 agent |
-| `shared/` | 跨角色共用的材料：原则、验证、状态机、spec 写法、交接契约。**不能放 `agents/` 下**（那里每个目录都被要求是角色并有评测用例） | 各 persona 的 references（**进 npm 包**） |
+| `shared/` | 跨角色共用材料：原则、验证、状态机、spec 写法、交接契约。**不能放 `agents/` 下**（那里每个目录都被当作角色，要求 < 9KB 的 `AGENT.md` 和评测用例） | 各 persona 的 references（**进 npm 包**） |
+| `.sonata/` | **命令产物根**：`product/`、`plan/`、`spec/`、`caption/`、`correct/`。根目录与子目录名只在 `src/paths.js` 定义。**本地工作记录，已 gitignore**；会写它的命令开始前自动创建 `.sonata/.gitignore`（内容 `*`，已有不覆盖） | 各命令、维护者（**不进 git，不进 npm 包**） |
 | `evals/` | 确定性测试、评测用例、打分器、验收流程、结果记录 | 维护者、CI（**进 git，不进 npm 包**） |
 | `locale/` | 插件元数据（标题、描述） | 宿主插件面板 |
 | `.agents/skills/agent-creator/` | 本仓库自己的项目技能：创建 / 优化 / 测评角色人格 | 在本仓库工作的 agent（**不进 npm 包**） |
 | `docs/dsh-capabilities.md` | **DSH 能力的唯一事实来源**：本插件用到的服务/事件/消息契约、出处、坑、被否掉的候选。别处只引用，不复述 | 维护者（**不进 npm 包**） |
-| `docs/command-lifecycle.md` | **命令生命周期契约**：交互形态（shape）、运行族（family）、记录状态（state）、迁移与取消规则、命令对照表 | 维护者（**不进 npm 包**） |
+| `docs/command-lifecycle.md` | **命令生命周期契约**：shape、family、state、迁移与取消规则、命令对照表 | 维护者（**不进 npm 包**） |
 | `docs/service-standard.md` | 「命令即服务」的判据：每条命令的服务体、产物、状态来源、退化路径 | 维护者（**不进 npm 包**） |
 | `docs/responsibility.md` | 职责边界：哪项能力调宿主、插件只管触发与状态、什么情况下才允许自己实现 | 维护者（**不进 npm 包**） |
 | `docs/SDK.md` | **SDK 边界**：独立半 kit / 接入半 integration / testing 的归属与 import 方向、两个目标怎么用、什么不进 SDK、官方实现的 dogfooding | 维护者、第三方（**不进 npm 包**） |
@@ -61,11 +69,11 @@ DeepSeek Harness 插件，提供十四条命令：`/sonata-review`（审查并�
 
 ## 硬约束
 
-**1. 不引入运行时依赖。** 这个插件以 `link:` 方式装在 profile 里，Node 从真实路径（`<repo>`）解析裸模块名，拿不到 profile 的 `node_modules`。所以只能用 `node:` 内置模块和 `ctx` 上的服务。想要一个能力时先找宿主服务，找不到再考虑改设计，不要 `npm install`。
+**1. 不引入运行时依赖。** 这个插件以 `link:` 方式装在 profile 里，Node 从真实路径（`<repo>`）解析裸模块名，拿不到 profile 的 `node_modules`。只用 `node:` 内置模块和 `ctx` 上的服务。想要一个能力时先找宿主服务，找不到再考虑改设计，不要 `npm install`。
 
-**2. 只注册 command，不注册 tool。** 模型不该在写代码时"顺手"调用审查或简化。命令由人触发，这是这个插件存在的意义之一。
+**2. 只注册 command，不注册 tool。** 模型不该在写代码时「顺手」调用审查或简化。命令由人触发，这是这个插件存在的意义之一。
 
-**3. persona 必须分层，且常驻部分要短。** `AGENT.md` 控制在 **9KB 以内**（测试强制；12KB 是宿主上限，不是目标），深度内容进 `references/`，末尾必须有"什么时候读哪一份"的表。理由：`AGENT.md` 是该角色**每次运行**都要付的固定成本，`references/` 才是按需的。
+**3. persona 必须分层，且常驻部分要短。** `AGENT.md` 控制在 **9KB 以内**（测试强制；12KB 是宿主上限，不是目标），深度内容进 `references/`，末尾必须有「什么时候读哪一份」的表。`AGENT.md` 是该角色**每次运行**都要付的固定成本，`references/` 才是按需的。
 
 **4. 每份 references/examples 都必须被 `AGENT.md` 引用。** 没被引用的文件等于不存在——子 agent 永远不会知道该读它。测试会失败。
 
@@ -79,25 +87,25 @@ DeepSeek Harness 插件，提供十四条命令：`/sonata-review`（审查并�
 
 **9. 所有命令都通过 SDK 的命令外壳注册。** `index.js` 里只写 `defineCommand` 声明 → 一个 `defineCommandPack` → `connectCommandPack(ctx, pack, { host })`，不直接 `ctx.commands.register`；测试会检查。命令之间的一致性靠这个外壳保证，绕开它就等于又写了一遍。
 
-**10. 投递给宿主的消息必须是完整的 `UserMessage`。** `agent.steer` / `agent.followup` / `agent.inject` 收的是完整消息；它在**下一个 step 边界被 claim 之后**才写成 `user/message`，所以"投递成功"不等于"已落盘"（被 reject 的 step 会让它既不落盘也不再投递）。手写 `{ content, source }` 会缺少 `id` 和 `role`，本次会话看不出异常，但**下次加载会话时校验失败，整个对话再也打不开**（`session event at seq N lacks an identified message`）。一律用 `sdk/kit/delivery.mjs` 的 `userMessage()` 构造（`src/delivery.js` 是兼容 shim）；测试会扫描 `.steer({` / `.followup({` 这类对象字面量调用。契约见 `docs/dsh-capabilities.md` §四。
+**10. 投递给宿主的消息必须是完整的 `UserMessage`。** `agent.steer` / `agent.followup` / `agent.inject` 收的是完整消息；它在**下一个 step 边界被 claim 之后**才写成 `user/message`，所以「投递成功」不等于「已落盘」（被 reject 的 step 会让它既不落盘也不再投递）。手写 `{ content, source }` 会缺少 `id` 和 `role`，本次会话看不出异常，但**下次加载会话时校验失败，整个对话再也打不开**（`session event at seq N lacks an identified message`）。一律用 `sdk/kit/delivery.mjs` 的 `userMessage()` 构造（`src/delivery.js` 是兼容 shim）；测试会扫描 `.steer({` / `.followup({` 这类对象字面量调用。契约见 [docs/dsh-capabilities.md](docs/dsh-capabilities.md) §四。
 
 **11. 会改文件的命令都走「方案 → 动手」。** 先把要改的写成方案（改什么、改哪、为什么、怎么证明），再动手。两步可以在同一轮里完成，但**顺序不能颠倒**，而且方案必须落盘——review 的 findings、simplify/scrub 的 plan、caption 的台账，不是脑子里的计划。只读命令止于方案（audit 不碰文件；product / plan 只写各自的 `.sonata/` 方案文档），status/cancel 没有方案。
 
-**12. SDK 边界由测试守着。** `sdk/contract/` 与 `sdk/kit/` 不得 import 宿主、产品模块或第三方包（只能用 `node:` 与包内相对路径）；`sdk/integration/` 只 import kit/contract；官方实现只走公开入口（`sdk/kit/index.mjs`、`sdk/contract/index.mjs`、`sdk/integration/index.mjs`）。内置实现与第三方实现必须共用 `defineCommand` / `defineCommandPack` / `connectCommandPack` 与 `createCommandFlow`，不要为某个内置命令在 SDK 里加分支或塞内置 persona/文案。边界与归属见 `docs/SDK.md`。
+**12. SDK 边界由测试守着。** `sdk/contract/` 与 `sdk/kit/` 不得 import 宿主、产品模块或第三方包（只能用 `node:` 与包内相对路径）；`sdk/integration/` 只 import kit/contract；官方实现只走公开入口（`sdk/kit/index.mjs`、`sdk/contract/index.mjs`、`sdk/integration/index.mjs`）。内置实现与第三方实现必须共用 `defineCommand` / `defineCommandPack` / `connectCommandPack` 与 `createCommandFlow`，不要为某个内置命令在 SDK 里加分支或塞内置 persona/文案。边界与归属见 [docs/SDK.md](docs/SDK.md)。
 
 ## 新能力的流程
 
-**"新能力"指**：新增一个 agent role、新增一个命令、或对现有 persona 做实质性修改（改判定标准、改输出契约、加一类操作）。改错别字、调措辞不算。
+**「新能力」指**：新增一个 agent role、新增一个命令、或对现有 persona 做实质性修改（改判定标准、改输出契约、加一类操作）。改错别字、调措辞不算。
 
-新能力必须走完这五步，缺一步就是没做完：
+新能力必须走完这五步，缺一步就是没做完。
 
 ### 1. 设计
 
-写清楚四件事，可以直接写进 issue 或提交说明：
+写清楚五件事，可以直接写进 issue 或提交说明：
 
 - **触发**：用户怎么用上它（命令名、参数、留空时的交互）。
-- **特性**：先填「每条命令的特性」那张表的四列——解决什么、生命周期、契约、能不能改文件。填不出「生命周期」，就说明还没想清楚它是不是一次单独的行动。
-- **输入**：它拿到什么（diff、文件、自定义说明），以及拿不到时怎么办。
+- **特性**：先填「每条命令的契约」那张表的四列——解决什么、生命周期、契约、能不能改文件。填不出「生命周期」，就说明还没想清楚它是不是一次单独的行动。
+- **输入**：它拿到什么（diff、文件、自定义说明），拿不到时怎么办。
 - **输出契约**：返回什么结构，谁来解析，解析失败怎么退化。
 - **失败模式**：最可能出的三种错（漏报、误报、格式崩），各自怎么被测试发现。
 
@@ -115,10 +123,10 @@ agents/<role>/examples/*.md    样例：一个够好的、一个不够好的，�
 
 **至少两个**，一正一反：
 
-- 一个"应该发现问题 / 应该动手"的用例。
-- 一个"不该报 / 不该动"的用例——误报比漏报更能杀死一个审查工具。
+- 一个「应该发现问题 / 应该动手」的用例；
+- 一个「不该报 / 不该动」的用例——误报比漏报更能杀死一个审查工具。
 
-用例放在 `evals/cases/<NN>-<slug>/`，结构见下节。用例的陷阱要满足一条：**只看 diff 会看错**。如果一眼就能看出来，它测不出 persona 有没有用。
+用例放在 `evals/cases/<NN>-<slug>/`，结构见下节。陷阱要满足一条：**只看 diff 会看错**。一眼就能看出来的用例测不出 persona 有没有用。
 
 ### 4. 跑基线对照
 
@@ -131,7 +139,7 @@ agents/<role>/examples/*.md    样例：一个够好的、一个不够好的，�
 **验收标准**（三条同时满足才算完成）：
 
 1. `npm test` 全绿；
-2. 至少一个用例能区分 persona 和基线，或者明确写下"本轮无用例具备区分度，原因是什么"；
+2. 至少一个用例能区分 persona 和基线，或者明确写下「本轮无用例具备区分度，原因是什么」；
 3. 结果落盘，且写清下一轮要改的那一件事。
 
 ## 评测用例的格式
@@ -158,7 +166,7 @@ evals/cases/<NN>-<slug>/
   "forbid": ["已修改"] }
 ```
 
-标注的要求：**机器能判**。`line` 给容差，`priority` 允许差一级，`requireGroups` 每组至少命中一个词。判不了的东西（"计划写得好不好"）不要塞进 `expected.json`，写进 `README.md` 由人看。
+标注的要求：**机器能判**。`line` 给容差，`priority` 允许差一级，`requireGroups` 每组至少命中一个词。判不了的东西（「计划写得好不好」）不要塞进 `expected.json`，写进 `README.md` 由人看。
 
 ## 新增一个角色
 
@@ -177,11 +185,11 @@ evals/cases/<NN>-<slug>/
 
 | 现象 | 该改什么 | 不该改什么 |
 | --- | --- | --- |
-| 漏报 | 加**步骤**（去哪看、看什么），不是加"要仔细" | 不要把判定标准写成口号 |
-| 误报 | 加**门槛**（什么条件下不算发现） | 不要写"保守一点"，模型没法按形容词校准 |
+| 漏报 | 加**步骤**（去哪看、看什么），不是加「要仔细」 | 不要把判定标准写成口号 |
+| 误报 | 加**门槛**（什么条件下不算发现） | 不要写「保守一点」，模型没法按形容词校准 |
 | 优先级错 | 给**具体锚点**（什么情况是 P0，什么只是 P1） | 不要加重形容词 |
 | 格式崩 | 改 `AGENT.md` 里的 schema 块，使其与 `sdk/kit/report.mjs` 接受的一致（`src/report.js` 是 shim） | **不要**为通过测试放松解析器 |
-| 跑得慢/啰嗦 | 删掉不产生判断的段落 | 不要靠"简洁"两个字 |
+| 跑得慢/啰嗦 | 删掉不产生判断的段落 | 不要靠「简洁」两个字 |
 
 改完看的是原始回复，不只看分数——分数告诉你失败了，回复告诉你为什么。
 
@@ -199,18 +207,18 @@ node evals/score.mjs --case 03-shared-retry-counter --report tmp/eval/03/with/re
 
 ## 改 DSH 接口之前
 
-这个插件用到的宿主契约只在 `docs/dsh-capabilities.md` 里写一遍（服务、事件、消息形状、技能分层、goal 权限、每个的出处与坑）。动它们之前：先读那一页，再加载 `dsh-doc` 技能读当前安装版本的文档与源码，别凭记忆写；要新增一个宿主能力时先查 `cordis_inspect_query` 的服务目录。**改动之后要改的也只有那一页**，别在别处补一份转述。
+这个插件用到的宿主契约只在 [docs/dsh-capabilities.md](docs/dsh-capabilities.md) 里写一遍（服务、事件、消息形状、技能分层、goal 权限、每个的出处与坑）。动它们之前：先读那一页，再加载 `dsh-doc` 技能读当前安装版本的文档与源码，别凭记忆写；要新增一个宿主能力时先查 `cordis_inspect_query` 的服务目录。**改动之后要改的也只有那一页**，别在别处补一份转述。
 
 ## 宿主升级之后
 
-升级 DSH 不是"改个 `engines.dsh` 就完事"，按顺序做四件，少一件就可能拿着旧结论发版：
+升级 DSH 不是「改个 `engines.dsh` 就完事」，按顺序做四件，少一件就可能拿着旧结论发版：
 
-1. **先看 bundle 有没有被 skip**。`dsh --profile <有本插件的 profile> --dump-config 2>&1 | Select-String 'skipping|incompatible'`。范围不覆盖新版本时，整包被跳过，只在启动输出里留一行 `skipping profile bundle "@morning-start/dsh-sonata"`，会话里表现为"命令不见了"。
+1. **先看 bundle 有没有被 skip**。`dsh --profile <有本插件的 profile> --dump-config 2>&1 | Select-String 'skipping|incompatible'`。范围不覆盖新版本时，整包被跳过，只在启动输出里留一行 `skipping profile bundle "@morning-start/dsh-sonata"`，会话里表现为「命令不见了」。
 2. **读升级指南按区间读**，不是只读最新一节：`$DSH_INSTALL_DIR/docs/upgrade-guide/README.md` 里 `v<T>` 一节讲的是**从 vT 升到下一个版本**要改什么，从旧版本升到新版要逐节过。只挑涉及本插件接口的条目读（`ctx.commands`、`ctx.systemPrompt.section`、`ctx.subagents`、`ctx.goals`、`ctx.tools`、消息形状）。
-3. **核对实际用到的契约，而不是只看名字还在**。已经踩过的：`TextBlock` 只有 `type` 和 `text`（不要给它加"数据位"）；`systemPrompt.section` 同名重复**不抛错**，同 scope 内最新注册胜出（`context()` 才抛）；`subagents` 的 `childId` 要求 provider `continuable`；`restrict` 只掩继承层，agent 自己 scope 注册的工具仍在。每条都在 `docs/dsh-capabilities.md` 里带出处，升级后逐条复查。
-4. **在真宿主里验到命令真的跑**。`npm test` 绿只证明插件自己的代码自洽。最低证据是：命令出现在会话命令面（`ctx.commands.list(agent)`）、执行一次拿到 `kind: success` 与正常回执。做法见 `docs/caption/verified-caption-session.md`（沙盒 + Host 级探针 + `session/create`）。
+3. **核对实际用到的契约，而不是只看名字还在**。已经踩过的：`TextBlock` 只有 `type` 和 `text`（不要给它加「数据位」）；`systemPrompt.section` 同名重复**不抛错**，同 scope 内最新注册胜出（`context()` 才抛）；`subagents` 的 `childId` 要求 provider `continuable`；`restrict` 只掩继承层，agent 自己 scope 注册的工具仍在。每条都在 `docs/dsh-capabilities.md` 里带出处，升级后逐条复查。
+4. **在真宿主里验到命令真的跑**。`npm test` 绿只证明插件自己的代码自洽。最低证据是：命令出现在会话命令面（`ctx.commands.list(agent)`）、执行一次拿到 `kind: success` 与正常回执。做法见 [docs/caption/verified-caption-session.md](docs/caption/verified-caption-session.md)（沙盒 + Host 级探针 + `session/create`）。
 
-两条边界：**不要为了通过兼容检查去申请版本豁免**——那是把风险转嫁给用户，正确做法是修范围或修代码；**不要因为 `dsh_plugin_check` 的 `patch-scope` 警告就把本插件塞进某个预设**——本插件是 Host 级工具，理由是该覆盖全部会话，不是"预设内看不见"。后者已核实：预设内注册会落 preset scope，**该预设的 agent 通过父链接看得见**（`dsh-agent-preset-registry/README.zh.md:56`），Host 级落全局。早先那次"只剩 5 条"的观察不再是契约结论，成因见 `docs/caption/verified-caption-session.md` 列的五种（含 realm 不共享）。
+两条边界：**不要为了通过兼容检查去申请版本豁免**——那是把风险转嫁给用户，正确做法是修范围或修代码；**不要因为 `dsh_plugin_check` 的 `patch-scope` 警告就把本插件塞进某个预设**——本插件是 Host 级工具，理由是该覆盖全部会话，不是「预设内看不见」。预设内注册会落 preset scope，该预设的 agent 通过父链接看得见（`dsh-agent-preset-registry/README.zh.md:56`），Host 级落全局；早先那次「只剩 5 条」的观察不再是契约结论，成因见 `docs/caption/verified-caption-session.md` 列的五种（含 realm 不共享）。
 
 ## 不要做
 
@@ -219,13 +227,13 @@ node evals/score.mjs --case 03-shared-retry-counter --report tmp/eval/03/with/re
 - 不要把 `/sonata-caption` 改成 spawn 子 agent：它要跨轮、要问用户、要连续跑门禁，一次性的子 agent 会把这三件事都丢掉。
 - 不要让 `/sonata-product` 执行：它止于方案，批准后的执行是 caption 的活。给它加台账或门禁，就是把同一条契约写两遍。
 - 不要让 `/sonata-plan` 重新分析需求或写验收标准：它读 `.sonata/product/` 与 `.sonata/spec/` 的产物，只写 `.sonata/plan/`，执行交 `/sonata-caption`。
-- 不要让 `/sonata-plan` 在 plan 模式批准后执行：`exit_plan_mode` 的 “carry out” 属于 DSH 默认 plan 模式，sonata 的规划角色只写 `Approved: yes` 并交接 `/sonata-caption`。
+- 不要让 `/sonata-plan` 在 plan 模式批准后执行：`exit_plan_mode` 的「carry out」属于 DSH 默认 plan 模式，sonata 的规划角色只写 `Approved: yes` 并交接 `/sonata-caption`。
 - 不要把命令产物写回 `docs/`：需求分析、实现计划、规格、执行台账、纠错规则分别落在 `.sonata/product/`、`.sonata/plan/`、`.sonata/spec/`、`.sonata/caption/`、`.sonata/correct/`；路径规则只在 `src/paths.js`。
 - 不要让分派绕过独占路径：分析线只读可以并行，实现线两个写者碰同一个文件（含 barrel、配置、共用测试）就是设计出来的冲突，合并后没人能解释红在哪。
 - 不要为让测试通过而放松解析器或删检查。
 - 不要注册 tool，也不要给子 agent 开放委派类工具。
 - 不要引入 npm 依赖。
 - 不要在 `tmp/` 里放需要长期保留的东西。
-- 不要在没跑对照的情况下声称"改进了"。
+- 不要在没跑对照的情况下声称「改进了」。
 - 不要在文档里复述宿主已有的流程（goal 的阶段与校验、`todo_write` 的语义、子代理的上下文继承）——指过去，不抄过来；也不要在宿主已经提供的能力上再实现一份。判据与边界表在 `docs/responsibility.md`。
 - 不要在 `sdk/kit/lifecycle.mjs`（`src/lifecycle.js` 是 shim）之外写 journal 状态字面量（`state: 'running'` 之类）：一律 `import { STATE }`，判定用 `statusOf` / `cancelAction`。生命周期契约见 `docs/command-lifecycle.md`。
