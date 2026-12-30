@@ -112,6 +112,14 @@ function assertThrows(fn, pattern, label) {
   throw new Error(`${label}: did not throw`)
 }
 
+async function waitFor(check, label, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}
+
 /**
  * The host validates a `user/message` session event by its message shape: a
  * non-empty string id, the role the event type expects, a source kind, and a
@@ -1029,7 +1037,7 @@ await testAsync('simplify: an apply run carries the approved plan instead of re-
 
   const result = await definition.handler({ agent, rawInput: '', signal: new AbortController().signal })
   assertEqual(result.kind, 'success', 'kind')
-  await new Promise((resolve) => setTimeout(resolve, 50))
+  await waitFor(() => delivered.length > 0, 'the approved-plan task delivery')
   const text = delivered[0]?.content?.[0]?.text ?? ''
   assert(text.includes('合并两处重复的解析逻辑'), 'the approved plan travels with the task')
   assert(text.includes('已由人看过并批准'), 'and says it was approved')
@@ -1057,7 +1065,7 @@ await testAsync('simplify: a stale plan is not carried over', async () => {
   })
 
   await definition.handler({ agent, rawInput: '', signal: new AbortController().signal })
-  await new Promise((resolve) => setTimeout(resolve, 50))
+  await waitFor(() => delivered.length > 0, 'the stale-plan task delivery')
   const text = delivered[0]?.content?.[0]?.text ?? ''
   assert(!text.includes('旧计划'), 'an expired plan is dropped')
   rmSync(store, { recursive: true, force: true })
