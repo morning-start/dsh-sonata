@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0 — 2026-12-30
+
+- **`engines.dsh` 改为 `>=0.3.0-rc.3 <1.0.0`。** 不再声明支持 0.2 线：安装门槛对齐已验证的 0.3.0-rc.3，上界停在 1.0.0 之前，0.4 线因此也在范围内。`checks.json` 的 `bundle:engines` 把同一条范围作为项目检查，`evals/run.mjs` 回归断言锁住精确范围、上下边界（0.3.0-rc.2 拒绝、0.3.0-rc.3 接受、1.0.0 拒绝）以及清单、检查规则、README 三处一致。
+- **caption 新增 `worktree-dev` 角色技能。** 多个独立任务在各自的 git worktree 中由多个 agent 并行开发，主 agent 负责集成、解决合并冲突并在集成树跑全量门禁，验证通过后才回写主工作区，最后清理本批次工作树。技能只在 `/sonata-caption` 运行时挂载，不改变 caption 的命令、台账或生命周期。
+- **caption 主流程收敛为五阶段。** `AGENT.md` 只保留 Frame → Propose → Split → Advance → Update/close 主干、判断与路由；并行派工、台账/清单/目标细节、证据与门禁实践分别移入 `parallel-dispatch`、`caption-ledger`、`caption-evidence` 角色技能，按需加载。
+- **其余长人格同步收敛。** `audit`、`simplify`、`scrub`、`product`、`plan` 把链路审计、简化操作、脱敏模式、产品场景与实现计划细节分别移入 `audit-method`、`simplify-operations`、`scrub-patterns`、`product-scenarios`、`plan-method`，常驻人格保留判断、审批门与输出契约；`correct` 补上既有 `regression-proof` 技能的路由。
+
 ## 1.5.2 — 2026-12-29
 
 - **只发插件，SDK 暂不对外。** `package.json` 的 `exports` 去掉 `./contract` / `./kit` / `./integration` / `./testing`，`examples/` 不再进 npm 包；`sdk/` 仍作为内部核心层随插件发布（`index.js` 运行时依赖），两层边界与测试保留。README、docs/SDK.md、AGENTS 同步说明；以后需要时再以子路径导出 SDK。
