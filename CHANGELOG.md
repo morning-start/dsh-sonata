@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1 — 2026-12-30
+
+- **修复角色技能挂载触发宿主注入校验的问题。** `skills` 是可选宿主服务；`sdk/integration/skills.mjs` 之前直接读取 `agent.ctx.skills`，在 DSH 0.4.0-rc.2 上会抛出 `cannot get property "skills" without inject`，使 `/sonata-plan` 等带技能的入口直接报错。现在改用 `agent.ctx.get('skills')`，保留调用者 scope 绑定；补充模拟直接属性访问被拒绝的回归断言，并同步文档中的读取方式。
+
 ## 1.6.0 — 2026-12-30
 
 - **`engines.dsh` 改为 `>=0.3.0-rc.3 <1.0.0`。** 不再声明支持 0.2 线：安装门槛对齐已验证的 0.3.0-rc.3，上界停在 1.0.0 之前，0.4 线因此也在范围内。`checks.json` 的 `bundle:engines` 把同一条范围作为项目检查，`evals/run.mjs` 回归断言锁住精确范围、上下边界（0.3.0-rc.2 拒绝、0.3.0-rc.3 接受、1.0.0 拒绝）以及清单、检查规则、README 三处一致。
