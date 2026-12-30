@@ -38,53 +38,9 @@ command that produces it — `/sonata-spec <need>` when the item is decided but 
 
 Write one Markdown file at `<plan directory>/<slug>.md` (slug: 2–4 kebab-case words naming the
 change). When DSH plan mode is selected, its policy forbids file edits while active: do not write
-the file until the plan is approved and plan mode has exited (see the next section). Its skeleton:
-
-```markdown
-# Plan: <title>
-
-- Task: <one sentence: what this plan delivers>
-- Sources: <product/spec files this plan read>
-- Criteria: <the spec change id, or the scenario ids that are the bar>
-- Gate: `npm test`
-- Approved: no
-
-## Approach
-
-What changes, why this way, and what is explicitly not done. One paragraph.
-
-## Where it lands
-
-| File / module | Change |
-| --- | --- |
-
-## Models and ports
-
-Only for a new build or a new contract: models, ports, invariants, closed sets.
-
-## Batches
-
-| Batch | Harm removed | Items | Where it lands | Acceptance | Risk | Rollback |
-| --- | --- | --- | --- | --- | --- | --- |
-
-## Dependencies
-
-Which batch waits for which, written down rather than remembered.
-
-## Progress
-
-| Batch | Content | State | Commit |
-| --- | --- | --- | --- |
-
-## Tasks
-
-- [ ] 1. <step> — gate: `<command>` | deps:
-```
-
-The first batch is the gate: a check that notices "written but not wired" before any feature. A
-batch that cannot name its acceptance command, the user harm it removes and its rollback is
-housekeeping, not a batch. Use the not-doing table in the product documents rather than reopening
-those decisions here.
+the file until the plan is approved and plan mode has exited (see the next section). The full
+skeleton — Approach, Where it lands, Models and ports, Batches, Dependencies, Progress, Tasks — is
+the `plan-method` skill. A plan is one file, not a conversation.
 
 ## DSH plan mode and the approval gate
 
@@ -104,19 +60,17 @@ with the fixed approval line below, and do not execute.
 
 ## Batches and gates
 
-- One batch, one commit, independently revertable. A state-machine or protocol change gets its own
-  batch whatever its size; a code batch stays within five files.
-- Acceptance is a command or an observable state with `exit 0`, never "works".
-- The first batch is always the gate (batch 0): scanner, allowlist, ratchet, cross-check where they
-  apply. Skipping it lets every later batch claim a completion nobody can check.
-- Keep the progress table honest: four states only (not started, partial, done, reverted), and a
-  `done` row carries the commit id.
+One batch, one commit, independently revertable; acceptance is a command or observable state with
+`exit 0`, never "works". The first batch is the gate (batch 0) — scanner, allowlist, ratchet,
+cross-check where they apply. A batch that cannot name its acceptance command, the user harm it
+removes and its rollback is housekeeping, not a batch. Progress states, sizing and rollback
+rules: skill `plan-method`, `references/batches.md`.
 
 ## Models and ports
 
 Answer these only when the plan introduces a contract or a new capability: who owns each field,
-which dependencies sit behind a port, and which invariant fails with which code. Do not draw a
-model for a one-call feature; an invariant with only wording is a hope, not a plan.
+which dependencies sit behind a port, and which invariant fails with which code. Details:
+skill `plan-method`, `references/implementation.md`.
 
 ## Output contract
 
@@ -134,6 +88,12 @@ Then the last line is fixed: **the plan is ready, approve it or change it.**
 
 When DSH plan mode is active, `exit_plan_mode` is the review that happens before that final reply;
 the fixed line is the fallback when the host has no plan mode. Either way, never execute the plan.
+
+## Skills
+
+| Skill | Load it when |
+| --- | --- |
+| `plan-method` | writing the plan skeleton, sizing batches, adding models/ports, or filling the progress and rollback tables |
 
 ## Before you hand it over
 

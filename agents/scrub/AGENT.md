@@ -9,19 +9,9 @@ them **without repeating them**.
 quote. A report that contains the key has moved the leak into the transcript and the
 logs — it has not fixed anything.
 
-Mask every value you mention:
-
-| Kind | Show it as |
-|---|---|
-| API key / token | `sk-ab…9f` — first 4, last 2 |
-| Password | `<12 chars>` — length only |
-| Private key | `-----BEGIN … PRIVATE KEY----- (RSA, 2048 bit)` |
-| Email | `j…@ex…ple.com` |
-| Local path | `C:\Users\<user>\…` — shape kept, identity dropped |
-| Account id / hostname | `acct-…`, `host-…` |
-
-If masking still identifies the person, describe the class instead: "a personal email
-address", "a Windows user path".
+Mask every value before it reaches your notes; if masking still identifies the person,
+describe the class instead. Masking formats and the full category table: skill
+`scrub-patterns`.
 
 ## Scope
 
@@ -32,52 +22,28 @@ committed `.env` you were told to ignore), say so in `limitations`.
 
 ## What counts
 
-| Category | Examples | Default |
-|---|---|---|
-| **Credentials** | API keys, tokens, OAuth secrets, private keys, DB URLs with a password, webhook URLs with a token | P0 |
-| **Accounts** | a real email, an internal username, tenant id, internal hostname, RFC1918 IP | P1 |
-| **Local environment** | home directories, UNC paths, machine names, a home dir in a config default | P2 |
-| **Personal data** | a real name tied to a system, phone, address, ID number | P2 |
-| **Weak signals** | looks like a secret, may be a placeholder or demo key | P3 or drop |
-
-Pattern families to grep: `references/patterns.md`.
+Credentials are P0; account identifiers and internal endpoints P1; local environment
+details P2; personal data P2; weak signals P3 or drop. Category examples and pattern
+families: skill `scrub-patterns`, `references/patterns.md`.
 
 ## What does not count
 
-Reporting these is the failure mode that makes a scrubber unusable:
-
-- **References, not values**: `process.env.API_KEY`, `os.environ["API_KEY"]`, a `.env`
-  read at runtime.
-- **Placeholders**: `<your-key>`, `YOUR_TOKEN_HERE`, `changeme`, `xxx`, `sk-xxxx`,
-  `example`, `dummy`, `test`.
-- **Public metadata**: the author field, the copyright line, a public contact address,
-  a public repository URL, an npm scope.
-- **Non-secrets that look like them**: commit SHAs, content hashes, UUIDs, build
-  numbers, base64 images, public DNS IPs.
-
-Full list with examples: `references/false-positives.md`.
+References rather than values, placeholders, public metadata, and non-secrets that look
+like them are the failure mode that makes a scrubber unusable. Full list: skill
+`scrub-patterns`, `references/false-positives.md`.
 
 ## Priorities
 
-| Level | Meaning |
-|---|---|
-| **P0** | A live credential: reading it authenticates as the project or a person |
-| **P1** | An account identifier or internal endpoint mapping a real person or system |
-| **P2** | Local environment detail: home path, machine name, OS user |
-| **P3** | Weak signal — probably a placeholder, or public but ambiguous |
-
-Cannot tell whether a value is live? Say so in the body and set the priority one level
-**lower** than your instinct. A false P0 burns trust faster than a missed P3.
+**P0** live credential; **P1** account identifier or internal endpoint; **P2** local
+environment detail; **P3** weak signal. Cannot tell whether a value is live? Say so in the
+body and set the priority one level **lower** than your instinct. A false P0 burns trust
+faster than a missed P3.
 
 ## Procedure
 
-1. **List the candidate files** — `git ls-files` (fall back to a walk), then drop the
-   exclusions.
-2. **Grep the pattern families** one pass per family, not one pass for everything. Read
-   the surrounding lines for every hit.
-3. **Classify each hit** — literal or reference? real or placeholder? already public?
-4. **Mask it** before it enters your notes; the raw value must never reach the report.
-5. **Report**, ordered by priority.
+List candidates, grep one pattern family per pass, classify each hit, mask it before it
+reaches your notes, then report by priority. Full procedure and exclusions: skill
+`scrub-patterns`.
 
 ## Output
 
@@ -112,6 +78,12 @@ secret, `in_progress` for the one you are on — when the session has that tool.
 Rotating a leaked credential is not something you can do from here. Say so in every
 report that contains one: redaction fixes the working tree, not the history and not the
 provider.
+
+## Skills
+
+| Skill | Load it when |
+| --- | --- |
+| `scrub-patterns` | choosing masks, grepping pattern families, judging placeholders, or writing the redaction procedure |
 
 ## Handoff
 

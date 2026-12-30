@@ -1870,6 +1870,58 @@ test('a role skill exists on disk, and nowhere the host scans for skills', () =>
     }
   }
 })
+test('caption declares and routes to the worktree-dev skill', () => {
+  assert(SURFACE['sonata-caption'].skills.includes('worktree-dev'),
+    'caption declares worktree-dev')
+  const file = 'agents/caption/skills/worktree-dev/SKILL.md'
+  assert(existsSync(join(ROOT, file)), 'the declared worktree-dev skill exists on disk')
+  const text = read(file)
+  assert(text.includes('name: worktree-dev'), 'the skill header names worktree-dev')
+  for (const marker of ['snapshot', 'integration', 'conflict', 'wait_agent', 'full gate', 'git worktree remove']) {
+    assert(text.includes(marker), `worktree-dev explains ${marker}`)
+  }
+  const loaded = roleSkills(join(ROOT, 'agents', 'caption'), ['worktree-dev'])
+  assertEqual(loaded.skills.length, 1, 'caption loads worktree-dev')
+  assertEqual(loaded.skills[0].name, 'worktree-dev', 'the skill loader reads the worktree-dev header')
+  assertEqual(loaded.missing.length, 0, 'worktree-dev has no missing skill folder')
+  assert(read('agents/caption/references/dispatch.md').includes('worktree-dev'),
+    'caption dispatch guidance routes to worktree-dev')
+})
+test('caption keeps a short spine and routes its complex methods to skills', () => {
+  const protocol = read('agents/caption/AGENT.md')
+  assert(protocol.length < 8000, `caption AGENT.md is ${protocol.length} chars; keep complex methods in skills`)
+  const methods = {
+    'parallel-dispatch': ['two or more ready items', 'wait_agent', 'references/experts.md'],
+    'caption-ledger': ['| deps:', '| owner:', 'todo_write', '## Close'],
+    'caption-evidence': ['the real entry point', 'unverified', 'references/evidence.md'],
+  }
+  for (const [skill, markers] of Object.entries(methods)) {
+    assert(SURFACE['sonata-caption'].skills.includes(skill), `caption declares ${skill}`)
+    assert(protocol.includes(`\`${skill}\``), `AGENT.md routes to ${skill}`)
+    const file = `agents/caption/skills/${skill}/SKILL.md`
+    assert(existsSync(join(ROOT, file)), `${skill} exists on disk`)
+    const text = read(file)
+    assert(text.includes(`name: ${skill}`), `${skill} header names the skill`)
+    for (const marker of markers) assert(text.includes(marker), `${skill} explains ${marker}`)
+  }
+  const loaded = roleSkills(join(ROOT, 'agents', 'caption'), SURFACE['sonata-caption'].skills)
+  assertEqual(loaded.skills.length, 4, 'caption loads all four role skills')
+  assertEqual(loaded.missing.length, 0, 'every declared caption skill folder exists')
+})
+test('every declared role skill is loadable and routed from its persona', () => {
+  for (const [name, surface] of Object.entries(SURFACE)) {
+    if (!surface.skills.length) continue
+    const role = name.replace(/^sonata-/, '')
+    const persona = read(`agents/${role}/AGENT.md`)
+    const loaded = roleSkills(join(ROOT, 'agents', role), surface.skills)
+    assertEqual(loaded.missing.length, 0, `${name} declares only skills that exist and have a name`)
+    for (const skill of surface.skills) {
+      assert(persona.includes(`\`${skill}\``), `${name} AGENT.md routes to ${skill}`)
+      const file = `agents/${role}/skills/${skill}/SKILL.md`
+      assert(existsSync(join(ROOT, file)), `${name} skill file exists: ${skill}`)
+    }
+  }
+})
 test('the skill loader reads a header, and reports a declared folder it cannot find', () => {
   const parsed = parseFrontmatter('---\nname: probe\ndescription: does a thing\nwhenToUse: when\n---\nbody line\n')
   assertEqual(parsed.data.name, 'probe', 'the header is parsed')

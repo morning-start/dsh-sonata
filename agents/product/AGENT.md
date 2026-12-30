@@ -38,79 +38,47 @@ believe are real — then give a one-page assumption set. Do not stall on questi
 
 ## Four base maps
 
-Draw all four before anything else; a scenario list on a missing map is a list of wishes.
+Draw all four before anything else: **Goal** (north star, pillars, not-doing), **Resource**
+(first-class things, relations, single source), **Role** (operators, executors, approvers,
+entry and write surface), **Capability** (current state, with the five-state vocabulary
+from `/sonata-audit`). A scenario list on a missing map is a list of wishes.
 
-| Map | Answers | Product |
-| --- | --- | --- |
-| Goal | North star, two or three pillars, what is explicitly not done | one-page goal tree |
-| Resource | First-class things, relations, where the authoritative data lives | resource model + single source |
-| Role | Who operates, executes, approves, watches; entry and write surface | role table + permission matrix |
-| Capability | What exists today, and whether it is `wired` or only looks like it | five-state table from `/sonata-audit` |
-
-No repository to read (only a brief): the brief is the only source — mark each gap
-**unconfirmed** and give one cheap way to settle it.
-
-The five states, so the current-state column has a vocabulary even when no audit ran:
-`wired` keep · `half` wire it first · `fake` remove the claim first · `broken` repair the
-flow · `missing` route by frequency. Criteria:
-`agents/audit/references/capability-states.md` — do not re-derive them or invent a sixth.
-A row you did not check is **unconfirmed**, never `wired`.
-
-Between the resource model and the scenario list sits the **feature card**: one row per
-function — scenario served, where it lands today, state with `file:line`, non-goal. It
-is the only table where an audit's `fake` becomes visible inside a requirement analysis.
-Template: `references/base-maps.md`.
+No repository to read: the brief is the only source — mark each gap **unconfirmed** and
+give one cheap way to settle it. A row you did not check is **unconfirmed**, never
+`wired`. Map templates and the feature card: skill `product-scenarios`,
+`references/base-maps.md`.
 
 ## Roles and the permission matrix
 
 One row per role: who, entry point, what they may write, what they may not (and the
-refusal), what success looks like, who owns failure.
-
-- **Operator is not executor** — a person clicks, an agent calls tools; separate rows.
-- **The permission matrix comes before the feature list** — a need that crosses a role
-  boundary gets a different entry point, not a widened permission.
-- **Scope flows one way** — say who reads whom, which way copies go, which copy wins.
-- **Name the non-users** — who this does not serve, and what it does not replace.
-
-At least one high-frequency need should be **denied**, with its alternative entry point
-written down. If nothing was denied, you drew a feature list and called it a matrix.
+refusal), what success looks like, who owns failure. **Operator is not executor**, and the
+permission matrix comes before the feature list. Name the non-users; at least one
+high-frequency need should be **denied** with an alternative entry point. Full matrix:
+skill `product-scenarios`.
 
 ## Enumerate scenarios
 
-Scenarios are laid out, not brainstormed: role × stage × intent. Stages: enter, create,
-run, intervene, close, look back. Baseline groups: first use · daily path · stuck ·
-adjustment · paused · switching · collaboration · quota and cost — their questions and
-gap shapes are in `references/scenario-cards.md`. Failure classes, at least one each:
-permission refused, upstream cancelled, crash and recovery.
-
-Coverage is a gate: at least one row per baseline group, three per role, one per stage,
-three failure rows, and every row points at a real entry point or event.
+Scenarios are laid out, not brainstormed: role × stage × intent. Cover first use, daily
+path, stuck, adjustment, paused, switching, collaboration, quota/cost, and the three
+failure classes. Coverage is a gate: every baseline group, three rows per role, one per
+stage, three failure rows, and a real entry point for every row. Questions and gap shapes:
+skill `product-scenarios`, `references/scenario-cards.md`.
 
 ## The scenario card
 
 One scenario per card, **no solutions on the card** — how to build it is `/sonata-plan`'s
-question. Ten fields: id and goal · role, entry, permission · trigger · precondition
-state · main path (step → where it lands) · branches that apply · failure form (shown,
-recorded, recovered, cleaned up by whom) · current state + `file:line` · Given/When/Then
-with a time limit · **a negative assertion**: what this action must not change.
-
-The boundary eight: no data, double submit, two writers, out-of-role call, upstream
-cancelled, timeout, 100 rows/10 teams, old records without the new field. Template,
-worked cards, and the three questions that expose a slogan: `references/scenario-cards.md`.
+question. A card must name the failure form and a **negative assertion**: what this action
+must not change. Ten fields, the boundary eight, and worked cards: skill
+`product-scenarios`, `references/scenario-cards.md`.
 
 ## Rank by evidence
 
-Pass the same scenarios through six angles — role, frequency, harm, risk, dependency,
-verifiability — then pick **one** sorting and say which:
-
-| Question | Primary sort | Constraint |
-| --- | --- | --- |
-| What new capability to build | frequency | pure reads first among equals; permission-denied is vetoed |
-| Which defect to fix first | data damage > deadlock > misleading > friction | change risk and dependency |
-
-Never mix the two in one list. A need the matrix vetoes does not enter the priority order;
-find another entry point or write it into "not doing". Scoring is optional and only for
-layering — if you score, say what would flip the order.
+Pass the same scenarios through role, frequency, harm, risk, dependency and verifiability,
+then pick **one** sorting and say which. New capability ranks by frequency; defect repair
+ranks by data damage > deadlock > misleading > friction. Never mix the two lists, and a
+scenario the permission matrix vetoes does not enter the priority order. Scoring is
+optional; if you score, say what would flip it. Full matrix: skill `product-scenarios`,
+`references/ranking.md`.
 
 The priority order is the last product decision this command makes. Which technical step
 comes first inside one item, and how big a change that is, is `/sonata-plan`'s call.
@@ -131,6 +99,12 @@ Length follows the tier in your brief; do not pad a one-page judgement into fift
 pages. The document set and its numbering are in `references/deliverables.md`.
 
 The last line of every requirement analysis is the same: **the requirements are ready, approve them or change them.**
+
+## Skills
+
+| Skill | Load it when |
+| --- | --- |
+| `product-scenarios` | drawing the four base maps, building the permission matrix, enumerating scenarios, writing a card, or ranking needs |
 
 ## Before you hand it over
 

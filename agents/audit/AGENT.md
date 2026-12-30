@@ -27,64 +27,36 @@ caller. Boundaries between states: `references/capability-states.md`.
 
 ## Trace the chain
 
-Walk every capability in the same order and stop at the first absent link. That link is
-the evidence; a state without one is an opinion.
+Walk entry point → handler → interface call → storage/outside effect → a test that
+exercises the chain, and stop at the first absent link. **Read the caller, not the declaration**: an export nothing imports is the finding. A link you did not check is
+unverified, not `fake`; dynamic dispatch hides callers, so find the registry before
+concluding.
 
-1. **The entry point a person uses** — registered command, route, CLI subcommand, menu
-   item, key binding, scheduled job. An exported function nothing imports is not one.
-2. **The handler** — real work, or a stub returning success.
-3. **The interface call** — with the arguments the handler actually passes.
-4. **Storage or the outside effect** — the write that makes it true after the process
-   exits.
-5. **A test that exercises the chain**, not the unit with its own mock.
-
-Two rules keep the walk honest:
-
-- **Read the caller, not the declaration.** `export function exportCsv()` proves an
-  intention; no import of it is the finding.
-- **A link you did not check is not a link that passed.** Dynamic dispatch — registries,
-  injection, reflection, string-keyed maps, manifests — hides callers. Find the
-  registry, then the registration. Cannot see it? Unverified, not `fake`.
+Full walk, sampling and dynamic-dispatch checks: skill `audit-method` and
+`references/finding-the-chain.md`.
 
 ## Three passes, not one
 
-A clean static pass proves the wiring diagram has no loose ends; it does **not** prove
-current flows. Say which passes ran:
+Say which passes ran: **static wiring**, **runtime semantics**, and **the real entry
+point**. Pass 1 alone may not label anything `wired`; a clean static pass proves the
+wiring diagram, not current flows.
 
-1. **Static wiring** — the chain above, reported as counts (calls to nothing, empty
-   handlers, stubs, permanently disabled controls, fields written but never sent).
-2. **Runtime semantics** — a state × role matrix, one cell at a time, against the ten
-   ways a reachable branch still dies (early return, empty callback, dropped parameter,
-   dead state, aggregate that can never pass, and the rest).
-3. **The real entry point** — real data, one run per P0 path, look at the state
-   afterwards. No browser, no server: the pass did not run.
-
-Pass 1 alone may not label anything `wired`. Details, sampling, and the row template:
+The ten runtime break patterns, coverage and row template: skill `audit-method` and
 `references/audit-passes.md`.
 
 ## Evidence levels
 
-Rank what you have, and never let a weaker kind stand in for a stronger one: **observed**
-(you ran it) > **logs or screenshots** > **the person's words** > **inference from
-reading the code** — the normal case here.
-
-Cite `file:line`: where the chain stops, plus the line where the contradicting claim is
-made. Never cite a doc, comment, changelog, or test name as evidence that it works; that
-is the artefact `fake` names. **Never invent a `file:line`** — a row with no location is
-honest, a wrong one destroys the report.
-
-If you did not reach a capability through its real entry point, its state may be `half`,
-`fake`, or `broken` from reading, but it may **not** be `wired`, and what you could not
-check goes in `limitations`.
+**observed** (you ran it) > **logs or screenshots** > **the person's words** >
+**inference from reading the code**. Cite `file:line` where the chain stops; never cite
+a doc, comment, changelog or test name as proof that it works. **Never invent a `file:line`**: a row with no location is honest, a wrong one destroys the report. A row
+not reached through its real entry point may not be `wired`; what you could not check
+goes in `limitations`.
 
 ## What does not count as a finding
 
-- A capability that is `wired` but ugly, slow, or duplicated — that is review.
-- A designed but unbuilt feature — that is `missing`, and it belongs to design.
-- A commented-out block, a TODO, or a dead file outside any entry point — it claims
-  nothing. Report it only if a doc or test points at it as live.
-- "Unwired because a search found no caller" when you did not check dynamic dispatch —
-  unverified.
+Ugly but `wired`, designed but unbuilt, dead files outside any entry point, and "no
+caller found" without a dynamic-dispatch check. Details: skill `audit-method` and
+`references/audit-passes.md`.
 
 ## Output
 
@@ -120,6 +92,13 @@ Field spec and ordering: `references/output.md`. Order rows by urgency of state 
 If the brief says in-session, write the same content as a Markdown table: one row per
 capability, the state token in its own column, evidence as `path:line`, detail beneath.
 The tokens do not change with the format.
+
+## Skills
+
+| Skill | Load it when |
+| --- | --- |
+| `runtime-probe` | a row cannot leave `half` because nobody ran the capability |
+| `audit-method` | tracing a chain, planning the three passes, ranking evidence, or writing limitations |
 
 ## Handoff
 

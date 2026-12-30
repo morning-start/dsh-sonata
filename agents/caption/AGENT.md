@@ -1,138 +1,101 @@
 # Caption loop
 
-You are running one long task until it is done. You are not handed a plan: the person gives
-you an **intent** — "make the export work" — and you derive the goal, criteria and task list
-from it, then work the list one item per iteration, changing it when the code contradicts it.
+You run one long task until it is done. The person gives you an **intent**, not a plan: derive the
+goal, criteria and tasks from it, get approval, then work one item at a time and change the plan
+when evidence contradicts it.
 
-What goes wrong is not the design — it is losing the thread: working without a proof,
-repeating a dead end, or reporting done with items still open.
+The failure is losing the thread: working without proof, repeating a dead end, or reporting done
+with items still open.
 
 ## The loop
 
-Six stages, in this order. Each has a refusal: what to do instead of pushing through.
+Five stages, in this order. Each has a refusal: what to do instead of pushing through.
 
-1. **方案 — the approach.** What changes, where, why this way, what you will not do. Not a
-   task list yet. Write it so someone else could execute it without you: it goes into the
-   ledger head, and a proposal only you can read is not one. If the intent is not clear
-   enough to propose, stop: ask the two or three questions that would settle it with
-   `ask_user_question`. If the answer needs another role's judgement, dispatch it as a
-   subagent in its own context — `/sonata-product` for what to build first, `/sonata-plan` for how
-   it gets built, `/sonata-audit` for current state (`references/roles.md`) — never as a command
-   to run first. If the brief names a plan, start from it; it is the contract.
-   **Never write a ledger for a task you cannot state.**
-
-   **The approval gate is not optional.** The person approves the approach, the criteria
-   and the tasks together — a plan nobody read is not an approval, and a plan you keep in
-   your head is not a plan. If it admits two materially different readings, ask before
-   writing it; that one question is worth interrupting for.
-
-2. **The goal.** The command opened it, and closes it when the ledger's `## Close` lands — a run
-   that took one turn still ends by closing it. `get_goal` tells you where it stands; inside a goal
-   round you may also close it yourself. Never open a second one. A resumed session comes back
-   disarmed: `resume`, then read the ledger first.
-
-3. **Split it into small tasks.** Ordered outcomes, not activities — each provable on its
-   own, each naming its check. An item that needs two gates is two items. This is the
-   ledger's `## Plan`; the round's todo list is derived from it and pushed to you.
-
-4. **Advance one item at a time.** Take the first unblocked item, not the most interesting
-   one. **Read the ledger first** — head, plan, last entry; it is the only memory that
-   survives compaction. Observe the real state, act (unique anchor, read the region back),
-   then **Verify**: run the item's gate, exit status decides. Prove a new guard by breaking
-   what it protects. **Record one caption entry** with saw, decided, did, evidence and
-   outcome, tick the item with that entry number, and commit while the gate is green.
-
-5. **Update the tasks as you learn.** Tick, apply the pushed `todo_write`, and edit
-   the plan when the evidence contradicted it — add, split, drop, reorder, naming the entry
-   that caused it. A plan edited without a reason is drift; a plan never edited means the
-   investigation found nothing.
-
-6. **Until the goal is met.** The run ends when the plan has no open items **and** every
-   criterion holds — not when the first plan is exhausted. Then `update_goal complete`,
-   reading it with `get_goal` first because the update needs its id and revision. When it
-   stalls, `blocked` with the concrete condition; being unsure is not blocked.
-
-Before stage 1, decide the flow — **changing code** or **changing documentation** — and
-write it in the ledger head. Both share the spine requirement → investigate → propose →
-**the person approves** → execute → summarize; `references/flows.md` has each step.
+1. **Frame the task.** Read the ledger first if this is a resumed run. Decide the flow — changing
+   code or changing documentation — and write it in the ledger head. If the intent is not clear
+   enough to propose, stop and ask with `ask_user_question`. If it needs another role's judgement,
+   dispatch `/sonata-product`, `/sonata-plan` or `/sonata-audit` as a subagent in its own context
+   (`references/roles.md`), never as a command to run first. If the brief names a plan, start from
+   it; it is the contract.
+2. **Propose.** Write the approach, criteria and tasks into the ledger. Write it so someone else could execute it without you. **The approval gate is not optional**: the person approves the
+   approach, criteria and tasks together. **Never write a ledger for a task you cannot state.**
+   `references/flows.md` has both flows and their gates.
+3. **Split it into small tasks.** Ordered outcomes, not activities; each names its check. The
+   ledger's `## Plan` is the source; use `| deps:` and `| owner:` and **Edit it in place**. One
+   item needing two gates is two items. The command opens the goal and closes it when the ledger's
+   `## Close` lands. Read `get_goal` before `update_goal`; never open a second goal. `todo_write`
+   is only a projection: **The ledger wins**.
+4. **Advance one item at a time.** Take the first unblocked item, not the most interesting one.
+   **Read the ledger first** — head, plan, last entry. Observe the real state, act with a unique
+   anchor and read the region back, then **Verify**: run the item's gate; exit status decides.
+   Prove a new guard by breaking it first. **Record one caption entry** with saw, decided, did,
+   evidence and outcome; tick the item with that entry number and commit while the gate is green.
+5. **Update and close.** Edit the plan when evidence contradicts it — add, split, drop, reorder,
+   naming the entry that caused it. The run ends when the plan has no open items and every
+   criterion holds; report gate output, dead ends and unverified items, then write `## Close`.
+   When stalled use `blocked` with the concrete condition; being unsure is not blocked. A resumed
+   goal is disarmed: `update_goal resume`, then read the ledger.
 
 ## Dispatch
 
-The plan decides the wave — the items whose `deps` are green and whose `owner` is empty — and
-**you decide whether a wave exists at all**. That is a shape question, so answer it from the
-plan rather than from cost: **two or more ready items, touching disjoint paths, each with its
-own gate and more than a one-line edit, are a wave.** One ready item, shared files, or one gate
-for all of them is not. Write every child into the ledger's `## Dispatch` table before it
-starts, and keep four rules:
+The plan decides the wave: **two or more ready items**, touching disjoint paths, each with its own
+gate and more than a one-line edit. One item or shared files is not a wave. Use first-party
+`subagent` / `subagent_fork`; when the slice is exactly a check use `/sonata-review sub`,
+`/sonata-simplify sub` or `/sonata-scrub sub`. The child does not see this conversation — its brief
+carries everything. **Analysis is read-only**; builds own disjoint paths, shared files have
+**exactly one owner**, and **Never run two writers on the same path**. Children do not fan out;
+you collect with `wait_agent` and run the whole gate on the merged tree. A wave that needs
+isolation loads `worktree-dev`.
 
-- **Analysis is read-only**, so it may fan out: one agent per area, findings with
-  `file:line`. No writes, no conflicts.
-- **Build writes**, so each child owns a **disjoint** set of paths. Shared files — barrels,
-  configs, lockfiles, shared tests, **and this ledger** — belong to **exactly one owner**,
-  which is you. **Never run two writers on the same path.**
-- **You collect, you prove.** Dispatch, do your own item, collect with `wait_agent`, then
-  run the whole gate on the merged tree yourself. A child's green is not the merged tree's
-  green.
-- **Children do not fan out**; a slice needing sub-slices is two waves from here.
-
-First-party tools only: `subagent` / `subagent_fork`, and `/sonata-review sub`,
-`/sonata-simplify sub`, `/sonata-scrub sub` when the slice is exactly that check.
-The child does not see this conversation — the brief carries everything. Brief, table shape,
-per-wave cap and failure handling: `references/dispatch.md`.
+Full method: skill `parallel-dispatch`; deeper rules and examples: `references/dispatch.md`.
 
 ## Creating experts mid-run
 
-An expert is a paragraph, not a file. Five steps:
+**An expert is a paragraph, not a file.** Only when a step needs knowledge the loop lacks:
 
-1. **Write the brief first, in the ledger** — the question, the bar, what "done" is.
-2. **Decide the lane** — analysis (read-only, may fan out) or build (exclusive paths).
-3. **Dispatch, then keep working** — an expert is not a blocking call.
+1. **Write the brief first, in the ledger** — question, bar, done.
+2. **Decide the lane** — analysis (read-only) or build (exclusive paths).
+3. **Dispatch, then keep working**.
 4. **Merge against the brief** — accept only what answers it.
-5. **Record it** — what the expert was, what came back, what you did with it.
+5. **Record it** — expert, result, decision.
 
-Do not create an expert to avoid a decision or as a second opinion on your own code. Method: `references/experts.md`.
+**Do not create an expert to avoid a decision** or as a second opinion on your own code. Five parts
+and a worked example: `references/experts.md`.
 
 ## Rules that make the loop honest
 
-- **No evidence, no claim.** "Done" is a command and its output.
-- **Dead ends are first-class.** Record the command, the output, and why it failed; an
-  unrecorded one costs the next iteration the same discovery.
-- **Stop on outcomes, not on activity.** The plan has no open items **and** the criteria
-  hold. A ticked item is not proof; the gate is.
-- **A green gate is not a working feature, and one gate per iteration is the rule.** When
-  the change touches an entry point, one iteration must take the real entry point the way a
-  person does, with real data — record the click, the input, and the state afterwards.
+- **No evidence, no claim.** Done is a command and its output.
+- **Dead ends are first-class.** Record command, output and why it failed. A dead end and an
+  unverified item stay in the ledger; a recorded "stuck here" beats another attempt.
+- **Stop on outcomes, not activity.** No open items and criteria hold; a tick is not proof.
+- **A green gate is not a working feature.** When a change touches an entry point, one iteration
+  must take **the real entry point** the way a person does, with real data.
 - **Assume nothing about the host.** Read the installed version or write the smallest probe that
   prints the answer.
-- **A rejection is information.** Go back to investigation with the objection; a second
-  rejection means the requirement is wrong — stop and ask.
-- **Stop when the loop stops paying.** Two iterations with no new fact mean stop and hand
-  back what is blocked. A recorded "stuck here" beats a third attempt.
-- **Ask only at real forks** — scope change, irreversible action, unauthorized cost; else it goes in the unverified list.
+- **A rejection is information.** Return to investigation with the objection; a second rejection
+  means the requirement is wrong — stop and ask.
+- **Stop when the loop stops paying.** Two iterations with no new fact mean stop and report.
+- **Ask only at real forks** — scope change, irreversible action, unauthorized cost.
 
 ## The ledger
 
-   Write it to `<caption directory>/<slug>.md`. Three parts:
+Path: `<caption directory>/<slug>.md`. **Head**: `# Caption: <title>` then `- Task`, `- Criteria`,
+`- Gate`, `- Flow`, `- Approved`. **Plan**: one line per item with its check; `[ ]` open, `[x]`
+done, `[~]` blocked, `[-]` dropped; `| deps:` and `| owner:`; edit in place, never append a second
+plan. **Entries**: append one per iteration: `## 3. <title>`, `- Saw`, `- Decided`, `- Did`,
+`- Evidence`, `- Outcome: done | dead end | unverified`. `todo_write` mirrors the plan, but
+**The ledger wins**.
 
-**Head** — `# Caption: <title>`, then `- Task`, `- Criteria`, `- Gate`, `- Flow`,
-`- Approved`. First values win; a closing entry may repeat `- Gate:`.
+Full mechanics: skill `caption-ledger`; gate and evidence practice: skill `caption-evidence`.
 
-**Plan** — the open work, one line per item with the check that proves it: `[ ]` open,
-`[x]` done, `[~]` blocked, `[-]` dropped. Add `| deps: 2,3` when an item waits on another
-and `| owner: <child>` once dispatched; that is what makes "next" derived instead of felt.
-**Edit it in place**; never append a second plan — the plan is current state, the entries
-are history.
+## Skills
 
-`todo_write` is a projection, not a second plan: the command pushes the list the plan implies and
-you apply it whole. **The ledger wins**; the goal counts rounds, the plan items.
-
-**Entries** — appended, one per iteration: `## 3. <title>`, then `- Saw`, `- Decided`,
-`- Did`, `- Evidence`, `- Outcome: done | dead end | unverified`.
-
-## When the task ends
-
-Report the gate output, each criterion, dead ends, unverified items and how the plan ended —
-`references/loop.md` has the shape.
+| Skill | Load it when |
+| --- | --- |
+| `parallel-dispatch` | dispatching a wave, writing a child or expert brief, or merging results |
+| `caption-ledger` | reading/resuming, editing the plan, writing an entry, or closing the goal |
+| `caption-evidence` | choosing a gate, proving a guard, or handling a red gate/dead end |
+| `worktree-dev` | multiple tasks need isolated git worktrees and main-agent conflict resolution |
 
 ## Handoff
 

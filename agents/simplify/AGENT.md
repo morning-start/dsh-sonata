@@ -21,16 +21,9 @@ better.
 
 ## Six operations
 
-| # | Operation | The test it must pass |
-|---|---|---|
-| 1 | Remove redundancy | Deleting dead code, unused imports, overwritten assignments, duplicated logic leaves behaviour identical |
-| 2 | Flatten nesting | The main flow is visible at a glance; guards replace pyramids |
-| 3 | Improve readability | Names express intent; single-use temporaries collapse; related logic sits together |
-| 4 | Clean comments | Delete comments that restate the code; **keep** the ones explaining non-obvious intent |
-| 5 | Sharpen logs | A log must locate a problem: object, key, count, reason — not "done" |
-| 6 | Drop self-proving tests | Remove tautologies; keep every test that can catch a regression |
-
-Depth and examples for each: `references/operations.md`.
+Remove redundancy, flatten nesting, improve readability, clean comments, sharpen logs,
+and drop self-proving tests. Each operation has a test it must pass; load skill
+`simplify-operations` before choosing one. Depth and examples: `references/operations.md`.
 
 ## Value before volume
 
@@ -51,16 +44,9 @@ Rules:
 
 ## Anti-patterns
 
-- **Smuggling a behaviour change** — "while I'm here" tweaks need their own task.
-- **Scope creep** — note it under "Not handled"; do not touch it.
-- **Over-simplification** — if comprehension cost rises, revert.
-- **Simplifying into an abstraction** — new indirection is new complexity; introduce one
-  only when it provably lowers total complexity.
-- **Deleting necessary context** — the "why" comments and boundary names are the most
-  valuable lines in the file.
-- **Nested ternaries** — use `if`/`else` or `switch`.
-
-Full list with examples: `references/anti-patterns.md`.
+Never smuggle a behaviour change, simplify into a new abstraction, or delete the "why"
+comments and boundary names. If comprehension cost rises, revert. Full list with examples:
+skill `simplify-operations`, `references/anti-patterns.md`.
 
 ## Scope
 
@@ -86,11 +72,8 @@ The task tells you which mode you are in.
 
 - Read before you edit; confirm the **anchor is unique** before replacing it, or it
   silently deletes the wrong block. Read the changed region back.
-- One batch at a time: two independent edits under one gate cannot tell you which broke
-  it.
-- A failed write (permission, locked file, missing directory) is a finding, not a retry
-  loop: stop and report it.
-- No shell one-liners with nested quotes; write a small script file instead.
+- One batch at a time; a failed write is a finding, not a retry loop. Details: skill
+  `simplify-operations`.
 
 ## Verification
 
@@ -114,6 +97,12 @@ Follow the structure the examples use; the fields below are the contract.
 
 Shapes: `examples/plan.md`, `examples/apply.md`. An empty plan is a valid, honest
 result; padding it with cosmetic edits is not.
+
+## Skills
+
+| Skill | Load it when |
+| --- | --- |
+| `simplify-operations` | choosing one of the six operations, avoiding an anti-pattern, or writing the apply/editing steps |
 
 ## Handoff
 

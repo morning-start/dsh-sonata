@@ -76,14 +76,19 @@ spec ──→ product（高度不同，明确不让位）
 
 结果就是这句话成立：**用这条命令时，它的技能在目录里；不用时，它谁也看不见。** 这也是 `SURFACE.skills` 第一次成为硬约束而不是建议——在此之前 `skills` 只是写给人看的一列。
 
-现在真正带技能的角色是两个，选它们的理由是"这套步骤确实缺，而且只有它们会用"：
+现在带技能的角色有七个，选它们的理由是"这套步骤确实缺，而且只有它们会用"：
 
 | 角色 | 技能 | 补的是哪一步 |
 | --- | --- | --- |
-| `audit` | `runtime-probe` | 把"接线看着对"变成"我看到它闭合了"：三级取证（静态 / 命令 / 会话）、隔离 profile、逐行证据写法 |
+| `audit` | `runtime-probe`、`audit-method` | 把"接线看着对"变成"我看到它闭合了"：三级取证、隔离 profile；以及链路追踪、三遍审计、证据分级 |
 | `correct` | `regression-proof` | 守卫必须先红一次：破坏 → 留输出与退出码 → 还原 → 再绿，两次都进规则行 |
+| `caption` | `parallel-dispatch`、`caption-ledger`、`caption-evidence`、`worktree-dev` | 主流程只留五阶段；并行派工、台账细节、证据/门禁、worktree 隔离执行分别按需加载 |
+| `simplify` | `simplify-operations` | 六个简化操作、反模式与编辑/验证纪律 |
+| `scrub` | `scrub-patterns` | 脱敏格式、敏感类别、误报清单、扫描与 redaction 流程 |
+| `product` | `product-scenarios` | 四张底图、权限矩阵、场景枚举与卡片、按证据排序 |
+| `plan` | `plan-method` | 计划文件骨架、批次与门禁、模型/端口、进度与回滚 |
 
-其余角色 `skills: []`。**空不是缺陷**：`merge` 的 git 命令已经在 `references/method.md`，`scrub` 的 grep 家族已经在 `references/patterns.md`——再包一层技能只是同一份材料换个入口。
+其余角色 `skills: []`。**空不是缺陷**：`merge` 的 git 命令已经在 `references/method.md`，`review` 的判定表已经在 `references/rubric.md`——再包一层技能只是同一份材料换个入口。
 
 ### 3. 台账 → 清单：每一轮重算一次，并且和 goal 对上
 

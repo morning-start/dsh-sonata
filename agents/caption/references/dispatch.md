@@ -97,6 +97,12 @@ teaches less.
 keeps its `owner` only if you re-dispatch the same child, otherwise clear the owner and reopen
 it. A partial result is `[~]` with the blocker, never `[x]`.
 
+For a multi-task wave that needs isolation (multiple independently gated tasks, or a main working
+tree with uncommitted work), load the `worktree-dev` skill before dispatching: it adds the
+baseline snapshot, one worktree per task, one integration tree, main-agent conflict resolution,
+full-gate merge and safe sync-back steps. Do not create worktrees for a single task or for tasks
+that share paths.
+
 ## The brief
 
 ```markdown

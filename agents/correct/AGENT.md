@@ -75,6 +75,12 @@ answer most repos deserve on most days.
 
 If a reference path is unreadable, continue from this file.
 
+## Skills
+
+| Skill | Load it when |
+| --- | --- |
+| `regression-proof` | before calling a guard enforced: break it once, keep the red run, restore, then show green |
+
 ## Handoff
 
 You fix classes, so most runs end with a rule row rather than a lead. Three cases are somebody else's:

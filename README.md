@@ -535,7 +535,7 @@ agents/pua/
 - **卸载**：同一会话跑第二条命令时，上一个角色的技能先 dispose 再挂新的；子 agent 的技能随子 agent 结束消失。
 - **退化**：宿主没有技能服务时不静默失败——回执附一行技能目录路径，人格也写了「目录里没有就直接读 `skills/<name>/SKILL.md`」。
 
-目前只有两个角色带技能：`audit` 的 `runtime-probe`、`correct` 的 `regression-proof`。其余角色留空不是缺陷：`merge` 的 git 命令已在 `references/method.md`，`scrub` 的 grep 家族已在 `references/patterns.md`。
+目前带技能的角色有七个：`audit` 的 `runtime-probe`、`audit-method`，`correct` 的 `regression-proof`，`caption` 的 `parallel-dispatch`、`caption-ledger`、`caption-evidence`、`worktree-dev`，`simplify` 的 `simplify-operations`，`scrub` 的 `scrub-patterns`，`product` 的 `product-scenarios`，`plan` 的 `plan-method`。其余角色留空不是缺陷：`merge` 的 git 命令已在 `references/method.md`，`review` 的判定表已在 `references/rubric.md`。
 
 ### 和宿主的分工
 
