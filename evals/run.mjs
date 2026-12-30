@@ -1960,23 +1960,31 @@ test('mounting is scoped to the run, replaceable, and honest with no skill servi
   assertEqual(bare.fallback, true, 'no skill service means the message has to carry the path')
   assertEqual(mountRoleSkills({ ctx: {} }, []).fallback, false, 'a role with no skills asks for no fallback')
 })
-test('mounting reads skills through ctx.get, never a guarded direct property', () => {
-  const skills = roleSkills(join(ROOT, 'agents', 'plan'), ['plan-method']).skills
-  const registered = []
-  const context = {
-    get(name) {
-      assertEqual(name, 'skills', 'the optional skills service is looked up by name')
-      return { register(skill) { registered.push(skill.name); return () => {} } }
-    },
+test('every role that declares skills mounts them through ctx.get, never a guarded direct property', () => {
+  // The failure this covers: `agent.ctx.skills` is a guarded service read. Every role with a
+  // declared skill reaches the same mount function, so one direct read breaks plan, audit,
+  // caption, simplify, scrub, product and correct together — not only the command that was tried.
+  const roles = Object.entries(SURFACE).filter(([, surface]) => surface.skills.length > 0)
+  assert(roles.length >= 7, 'the table still has the roles that carry skills')
+  for (const [name, surface] of roles) {
+    const role = name.replace(/^sonata-/, '')
+    const skills = roleSkills(join(ROOT, 'agents', role), surface.skills).skills
+    assertDeepEqual(skills.map((skill) => skill.name), surface.skills, `${name} reads its declared skills`)
+    const registered = []
+    const context = {
+      get(service) {
+        assertEqual(service, 'skills', `${name} looks the optional service up by name`)
+        return { register(skill) { registered.push(skill.name); return () => {} } }
+      },
+    }
+    Object.defineProperty(context, 'skills', {
+      get() { throw new Error('cannot get property "skills" without inject') },
+    })
+    const mount = mountRoleSkills({ ctx: context }, skills)
+    assertDeepEqual(registered, surface.skills, `${name} registers every skill without a direct read`)
+    assertEqual(mount.fallback, false, `${name} needs no fallback when the service is present`)
   }
-  Object.defineProperty(context, 'skills', {
-    get() { throw new Error('cannot get property "skills" without inject') },
-  })
-  const mount = mountRoleSkills({ ctx: context }, skills)
-  assertEqual(mount.mounted.join(','), 'plan-method', 'ctx.get reaches the service without a direct read')
-  assertEqual(registered.length, 1, 'the skill registers exactly once')
-  assertEqual(mount.fallback, false, 'a working service means no fallback path')
-  const missing = mountRoleSkills({ ctx: { get: () => undefined } }, skills)
+  const missing = mountRoleSkills({ ctx: { get: () => undefined } }, roleSkills(join(ROOT, 'agents', 'plan'), ['plan-method']).skills)
   assertEqual(missing.fallback, true, 'a missing optional service still degrades to the file path')
 })
 test('the skill table is mounted when a command runs, never at load time', () => {
