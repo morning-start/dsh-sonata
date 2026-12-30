@@ -22,6 +22,13 @@
       "equals": "./cordis.patch.yml"
     },
     {
+      "id": "bundle:engines",
+      "type": "json-field",
+      "path": "package.json",
+      "field": "engines.dsh",
+      "equals": ">=0.3.0-rc.3 <1.0.0"
+    },
+    {
       "id": "locale:parity",
       "type": "locale-parity"
     }

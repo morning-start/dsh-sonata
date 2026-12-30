@@ -164,34 +164,61 @@ test('package.json is valid and declares the bundle patch', () => {
   assert(!pkg.files.includes('prompts'), 'the flat prompts/ directory is gone')
 })
 
-test('engines.dsh covers the 0.2 and 0.3 runtime lines', () => {
+test('engines.dsh is pinned to the 0.3 and 0.4 runtime lines below 1.0.0', () => {
   // DSH skips a bundle whose engines.dsh rejects the running version, and the only
   // evidence is one stderr line at launch ("skipping profile bundle ..."). The range
   // therefore has to be checked here, or an upgrade silently uninstalls the plugin.
+  // The range is pinned both here and in checks.json, so changing one without the
+  // other is a failing test rather than a silent install-time surprise.
+  const expected = '>=0.3.0-rc.3 <1.0.0'
+  const pkg = JSON.parse(read('package.json'))
+  const range = pkg.engines?.dsh
+  assertEqual(range, expected, 'engines.dsh')
+  const engineRule = JSON.parse(read('checks.json')).rules.find((rule) => rule.id === 'bundle:engines')
+  assert(Boolean(engineRule), 'checks.json pins engines.dsh')
+  assertEqual(engineRule.field, 'engines.dsh', 'checks.json engines field')
+  assertEqual(engineRule.equals, range, 'checks.json engines range matches package.json')
+  assert(read('README.md').includes(`\`${range}\``), 'README documents the engines.dsh range')
+
   // Semantics copied from @deepseek-ai/dsh-app-boot's `satisfies()`: semver with
   // includePrerelease, so prereleases participate in the comparison.
-  const range = JSON.parse(read('package.json')).engines.dsh
-  const satisfies = (version) => {
-    const [min, max] = range.split(/\s+/)
-    const bare = (text) => text.replace(/^[>=^~]+/, '')
-    const cmp = (a, b) => {
-      const pa = a.split(/[.-]/).map((part) => Number(part) || 0)
-      const pb = b.split(/[.-]/).map((part) => Number(part) || 0)
-      for (let index = 0; index < Math.max(pa.length, pb.length); index += 1) {
-        const diff = (pa[index] ?? 0) - (pb[index] ?? 0)
-        if (diff !== 0) return diff
-      }
-      return 0
-    }
-    const atLeastMin = !min.startsWith('>=') || cmp(version, bare(min)) >= 0
-    // `<0.4.0-0` is the usual "any prerelease of 0.4.0 is out" upper bound.
-    const belowMax = !max || !max.startsWith('<') || cmp(version, bare(max)) < 0
-    return atLeastMin && belowMax
+  const parse = (version) => {
+    const [withoutBuild] = version.split('+')
+    const [core, ...pre] = withoutBuild.split('-')
+    return { core: core.split('.').map(Number), pre: pre.length ? pre.join('-').split('.') : [] }
   }
-  for (const version of ['0.2.2-rc.1', '0.2.2-rc.5', '0.2.3-alpha.1', '0.3.0-rc.1', '0.3.0-rc.3']) {
+  const cmp = (a, b) => {
+    const pa = parse(a)
+    const pb = parse(b)
+    for (let index = 0; index < 3; index += 1) {
+      const diff = (pa.core[index] ?? 0) - (pb.core[index] ?? 0)
+      if (diff !== 0) return diff
+    }
+    if (pa.pre.length === 0 && pb.pre.length === 0) return 0
+    if (pa.pre.length === 0) return 1
+    if (pb.pre.length === 0) return -1
+    for (let index = 0; index < Math.max(pa.pre.length, pb.pre.length); index += 1) {
+      const one = pa.pre[index]
+      const two = pb.pre[index]
+      if (one === undefined) return -1
+      if (two === undefined) return 1
+      if (one === two) continue
+      const numeric = /^\d+$/.test(one) && /^\d+$/.test(two)
+      if (numeric) return Number(one) - Number(two)
+      return one < two ? -1 : 1
+    }
+    return 0
+  }
+  const terms = range.trim().split(/\s+/)
+  assertEqual(terms.length, 2, 'engines.dsh has two bounds')
+  const [min, max] = terms
+  assert(min.startsWith('>='), `lower bound must be inclusive: ${range}`)
+  assert(max.startsWith('<'), `upper bound must be exclusive: ${range}`)
+  const satisfies = (version) => cmp(version, min.slice(2)) >= 0 && cmp(version, max.slice(1)) < 0
+  for (const version of ['0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.10', '0.3.0', '0.3.1', '0.4.0-rc.2', '0.4.0', '0.99.9']) {
     assert(satisfies(version), `engines.dsh must accept ${version}: ${range}`)
   }
-  for (const version of ['0.2.1', '0.4.0', '0.4.0-rc.1']) {
+  for (const version of ['0.2.2-rc.1', '0.2.3', '0.3.0-rc.2', '0.3.0-alpha.9', '1.0.0', '1.0.1']) {
     assert(!satisfies(version), `engines.dsh must reject ${version}: ${range}`)
   }
 })
