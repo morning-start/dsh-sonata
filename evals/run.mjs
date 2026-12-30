@@ -1960,6 +1960,25 @@ test('mounting is scoped to the run, replaceable, and honest with no skill servi
   assertEqual(bare.fallback, true, 'no skill service means the message has to carry the path')
   assertEqual(mountRoleSkills({ ctx: {} }, []).fallback, false, 'a role with no skills asks for no fallback')
 })
+test('mounting reads skills through ctx.get, never a guarded direct property', () => {
+  const skills = roleSkills(join(ROOT, 'agents', 'plan'), ['plan-method']).skills
+  const registered = []
+  const context = {
+    get(name) {
+      assertEqual(name, 'skills', 'the optional skills service is looked up by name')
+      return { register(skill) { registered.push(skill.name); return () => {} } }
+    },
+  }
+  Object.defineProperty(context, 'skills', {
+    get() { throw new Error('cannot get property "skills" without inject') },
+  })
+  const mount = mountRoleSkills({ ctx: context }, skills)
+  assertEqual(mount.mounted.join(','), 'plan-method', 'ctx.get reaches the service without a direct read')
+  assertEqual(registered.length, 1, 'the skill registers exactly once')
+  assertEqual(mount.fallback, false, 'a working service means no fallback path')
+  const missing = mountRoleSkills({ ctx: { get: () => undefined } }, skills)
+  assertEqual(missing.fallback, true, 'a missing optional service still degrades to the file path')
+})
 test('the skill table is mounted when a command runs, never at load time', () => {
   // An idle plugin must contribute nothing to any catalog: registering at apply time is the one
   // mistake that turns one role's private procedure into every session's suggestion.

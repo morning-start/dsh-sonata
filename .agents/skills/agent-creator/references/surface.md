@@ -56,7 +56,7 @@ surface: {
 
 宿主的技能注册表是分层 registry：`register()` 把技能归到**调用它的那个 context 的 scope**，读的时候按 `scope` 合并"全局层 + 该 scope 的链"。每个 agent 有自己的 scope（AgentLoop 构造时 `createScope(loopCtx, this)`，不传 parent），所以：
 
-- `agent.ctx.skills.register(...)` → 只对这个 agent 可见，随它的 scope 一起销毁；
+- `agent.ctx.get('skills').register(...)` → 只对这个 agent 可见，随它的 scope 一起销毁；直接写 `agent.ctx.skills` 会被宿主的注入校验拒绝；
 - 插件 `apply()` 里 register → 落到全局层，所有会话都看得见（**不要这么做**）。
 
 本仓库的落地方式（`src/skills.js` + `src/command.js`）：
@@ -67,7 +67,7 @@ surface: {
 | 声明 | `SURFACE['sonata-<role>'].skills` 列目录名；**表是权威**，目录存在但没声明就不挂载 |
 | 挂载 | 命令跑起来时挂到该次运行的 agent（inject 挂会话 agent，task 挂子 agent） |
 | 卸载 | 一个 agent 一份挂载：换角色先 dispose 再挂；子 agent 结束随 scope 消失 |
-| 退化 | 宿主没有 `ctx.skills` 时不静默失败：回执给目录路径，人格写"目录里没有就直接读文件" |
+| 退化 | 宿主没有可选的 `skills` 服务时不静默失败：回执给目录路径，人格写"目录里没有就直接读文件" |
 
 所以现在可以理直气壮写"这个角色只能用它自己的技能"——那是代码保证的，不是形容词。加一个新技能要同时改 `SURFACE`，测试会验目录存在、不在扫描根、`apply()` 里零注册。
 

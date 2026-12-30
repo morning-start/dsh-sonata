@@ -25,8 +25,9 @@ function registration(skill) {
  * Mount one run's skills into that run's own scope, and nowhere else.
  *
  * The registry files a registration into the layer of the calling context's scope, so
- * `agent.ctx.skills.register` belongs to this agent alone: another session never sees it, and the
- * registration dies with the agent's scope. One mount per agent is the rule — running a second
+ * `agent.ctx.get('skills').register` belongs to this agent alone: another session never sees it,
+ * and the registration dies with the agent's scope. Read the optional service through `get`:
+ * a direct `agent.ctx.skills` read is rejected by the host's inject guard. One mount per agent is the rule — running a second
  * command replaces the first role's skills instead of stacking them, which is the difference
  * between "this capability exists while I use it" and "everything I ever ran is still here".
  *
@@ -36,7 +37,16 @@ function registration(skill) {
 export function mountRoleSkills(agent, skills, previous) {
   previous?.dispose?.()
   if (!skills.length) return { mounted: [], missing: [], dispose() {}, fallback: false }
-  const registry = agent?.ctx?.skills
+  let registry
+  try {
+    const scope = agent?.ctx
+    // Optional host service: `ctx.get` bypasses the inject requirement and keeps the
+    // caller's scope binding. The direct fallback is for plain test/legacy contexts
+    // that expose a registry object but no Cordis `get`.
+    registry = typeof scope?.get === 'function' ? scope.get('skills') : scope?.skills
+  } catch {
+    registry = undefined
+  }
   if (typeof registry?.register !== 'function') {
     return { mounted: [], missing: [], dispose() {}, fallback: true }
   }

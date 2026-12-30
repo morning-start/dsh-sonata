@@ -2,7 +2,7 @@
  * The DSH integration half of the sonata SDK.
  *
  * This layer knows Cordis/DSH services (`ctx.commands`, `ctx.subagents`,
- * `ctx.systemPrompt`, `ctx.tools`, `ctx.goals`, `agent.ctx.skills`). It depends on
+ * `ctx.systemPrompt`, `ctx.tools`, `ctx.goals`, `agent.ctx.get('skills')`). It depends on
  * the independent kit + contract, never the other way around. Built-in commands
  * import this same entry — there is no second code path.
  */

@@ -75,7 +75,7 @@
 | `disable-model-invocation: true` → 目录与 `skill` 工具都看不到，只剩用户显式调用 | `dsh-tool-skill/src/index.ts:210-215` |
 | 子 agent **不继承**父 scope 的 runtime 技能（scope 独立成根）；磁盘根相同，所以文件系统技能对子一样可见 | `dsh-agent-loop/src/agent.ts:146`、`dsh-scope/src/index.ts:96-101` |
 
-**本插件**：角色技能放 `agents/<role>/skills/<name>/SKILL.md`（**不在任何发现根下**，所以闲置时不在目录里）；命令跑起来时用 `agent.ctx.skills.register({source: 'runtime', ...})` 挂到这次运行的 agent，换角色先 dispose。见 `sdk/integration/skills.mjs`、`sdk/integration/session-command.mjs` 的 `MOUNTS`。
+**本插件**：角色技能放 `agents/<role>/skills/<name>/SKILL.md`（**不在任何发现根下**，所以闲置时不在目录里）；命令跑起来时用 `agent.ctx.get('skills').register({source: 'runtime', ...})` 挂到这次运行的 agent，换角色先 dispose。**不要直接读 `agent.ctx.skills`**：`skills` 是可选服务，直接属性访问会触发宿主 Proxy 的注入校验并抛出 `cannot get property "skills" without inject`；`ctx.get` 既绕过 inject 要求，又把方法调用绑定到调用者的 scope。见 `sdk/integration/skills.mjs`、`sdk/integration/session-command.mjs` 的 `MOUNTS`。
 
 ### `ctx.goals`（`dsh-goal`、`dsh-tool-goal`、`dsh-goal-round-driver`、`dsh-command-goal`）
 

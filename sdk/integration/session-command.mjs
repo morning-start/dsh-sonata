@@ -127,7 +127,7 @@ export class SessionCommand {
   /**
    * Mount the role's skills on one agent, replacing whatever that agent had mounted.
    *
-   * Never throws: a host without `ctx.skills`, a reserved name, a folder that moved — all of them
+   * Never throws: a host without the optional `skills` service, a reserved name, a folder that moved — all of them
    * leave a run with fewer skills, not with a failed command. `fallback` says the message has to
    * carry the path instead, which is the only honest carrier left.
    */

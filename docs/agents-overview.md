@@ -68,11 +68,11 @@ spec ──→ product（高度不同，明确不让位）
 
 **位置**：`agents/<role>/skills/<name>/SKILL.md`。刻意**不在**宿主会扫的技能根（`.dsh/skills`、`.agents/skills`、用户根、bundled）下面——所以闲置时它不在任何会话的技能目录里。
 
-**挂载**：命令跑起来时，插件把该角色 `SURFACE.skills` 声明的技能注册进**这次运行所属 agent 自己的 scope**（`agent.ctx.skills.register`）。宿主每次 `agent/pre-step` 用 `scope` 读目录，所以下一个模型步就能看到；注册随 agent 的 scope 一起销毁。
+**挂载**：命令跑起来时，插件把该角色 `SURFACE.skills` 声明的技能注册进**这次运行所属 agent 自己的 scope**（`agent.ctx.get('skills').register`，不能用 `agent.ctx.skills`——未声明的直接属性访问会被宿主的注入校验拒绝）。宿主每次 `agent/pre-step` 用 `scope` 读目录，所以下一个模型步就能看到；注册随 agent 的 scope 一起销毁。
 
 **卸载**：同一个会话跑第二条命令时，前一个角色的技能被 dispose 掉再挂新的（`sdk/integration/session-command.mjs` 的 `MOUNTS`，一个 agent 一份）。子 agent 的技能随子 agent 结束而消失。
 
-**退化**：宿主没有 `ctx.skills`（老版本或精简装配）时，不静默失败——回执里附一行技能目录路径，人格里也写了"目录里没有就直接读 `skills/<name>/SKILL.md`"。
+**退化**：宿主没有可选的 `skills` 服务（老版本或精简装配）时，不静默失败——回执里附一行技能目录路径，人格里也写了"目录里没有就直接读 `skills/<name>/SKILL.md`"。
 
 结果就是这句话成立：**用这条命令时，它的技能在目录里；不用时，它谁也看不见。** 这也是 `SURFACE.skills` 第一次成为硬约束而不是建议——在此之前 `skills` 只是写给人看的一列。
 
@@ -123,8 +123,8 @@ spec ──→ product（高度不同，明确不让位）
 | 每个角色都写了 `## Handoff`，且只指向真实存在的命令 | `evals/run.mjs` 两条测试（含全库悬空命令扫描） |
 | 技能位置在扫描根之外、声明与目录一致 | `node evals/run.mjs`（186 项全绿） |
 | 挂载是"一次运行一份、可替换、无服务时回退" | 同上，`mountRoleSkills` 的三条断言 |
-| `agent.ctx.skills.register` 真的落在该 agent 的 scope 里 | **未在真宿主上跑探针**。依据是 `@deepseek-ai/dsh-skill` 源码（`register` 用 `scopeOf(this.ctx)` 选层；每个 agent 有自己的 minted scope）与 `dsh-tool-skill` 的 `lookupFor`（`scope: agent`）。挂载失败会被 `try/catch` 兜住并退回"给路径"，所以最坏情况是少一个技能，不是命令报错 |
+| `agent.ctx.get('skills').register` 真的落在该 agent 的 scope 里 | 通过 `ctx.get` 读可选服务，避开 `ctx.skills` 的直接属性注入校验；依据是 `@deepseek-ai/dsh-skill` 源码（`register` 用 `scopeOf(this.ctx)` 选层；每个 agent 有自己的 minted scope）与 `dsh-tool-skill` 的 `lookupFor`（`scope: agent`）。挂载失败会被 `try/catch` 兜住并退回"给路径"，所以最坏情况是少一个技能，不是命令报错 |
 | 每轮清单由 `## Plan` 重算，只在计划变化时推一次，且能说出模型上次写的与台账不一致 | `evals/run.mjs` 三条测试：投影规则、round message 内容、监听器只在本 agent 上按状态变化推一次 |
 | 推消息这条通道是宿主认可的 | 与宿主自己的技能目录同一个事件与同一个形状：`dsh-tool-skill` 也是在 `agent/pre-step` 里把目录消息追加进 `decision.messages`。差别只是它推技能目录，本插件推这一轮的清单 |
 
-把最后一行补成硬证据的办法写在 `docs/caption/verified-caption-session.md`：同一个探针行，在 `ctx.commands.execute` 之后多读一次 `ctx.skills.list({ scope: agent })`，看 `runtime-probe` 是否只在跑过 `/sonata-audit` 的会话里出现。
+把最后一行补成硬证据的办法写在 `docs/caption/verified-caption-session.md`：同一个探针行，在 `ctx.commands.execute` 之后多读一次 `ctx.get('skills').list({ scope: agent })`，看 `runtime-probe` 是否只在跑过 `/sonata-audit` 的会话里出现。
